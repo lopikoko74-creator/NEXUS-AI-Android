@@ -61,7 +61,7 @@ class NativeLlamaEngine private constructor(context: Context) {
 
     /**
      * Runs inference entirely on-device. No network client or remote endpoint is used.
-     * Output is deliberately capped because the agent expects a compact structured plan.
+     * Structured output is enabled only for the agent planner; chat uses natural language.
      */
     suspend fun generate(prompt: String, maxTokens: Int = 384, structuredOutput: Boolean = false): String = withContext(Dispatchers.IO) {
         require(prompt.isNotBlank()) { "Пустой запрос к модели" }
