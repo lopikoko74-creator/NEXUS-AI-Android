@@ -80,8 +80,16 @@ private fun NexusChatApp() {
                 isBusy = true
                 try {
                     modelStatus = "Сохраняю модель на телефоне…"
+                    modelProgress = 0f
                     val previousModelPath = modelPrefs.getString("model_file", null)
-                    val imported = ModelStorage.importModel(context, uri)
+                    val imported = ModelStorage.importModel(context, uri) { copied, total ->
+                        modelProgress = if (total > 0L) (copied.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+                        modelStatus = if (total > 0L) {
+                            "Сохраняю модель… ${(copied * 100L / total).toInt()}%"
+                        } else {
+                            "Сохранено ${copied / (1024L * 1024L)} МБ…"
+                        }
+                    }
                     try {
                         if (engine.isModelLoaded()) engine.cancelAndUnload()
                         modelStatus = "Загружаю модель в память… 0%"
