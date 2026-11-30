@@ -77,6 +77,6 @@ Do not merge PR #11 solely because CI passes. It is the strongest current integr
 ## Post-audit repository state
 
 - The audit branch now contains four additional commits for the unsafe-helper removal, corrected model-retention documentation, this audit report, and the training-experiment boundary.
-- Current PR #11 metadata: 90 commits, 29 changed files; the latest comparison against `main` is 90 commits ahead and 0 behind.
+- PR #11 is a large accumulated change set (more than 90 commits ahead of `main`, with 29 changed files at the latest comparison).
 - The successful CI evidence above is for commit `5491964db15506b1d691552dea9af37605b7caa2`, before these four post-audit commits. No workflow run or combined status is currently reported for the latest branch head; rerun CI before merge. PR #11 remains draft and GitHub currently reports `mergeable: false`, so do not merge until the reason is resolved.
 - PR #10 and the integration branch have divergent commit histories (the compare reports 17 commits ahead and 4 behind when comparing the timeout branch to this branch). Do not close PR #10 or assume commit-level equivalence until the four missing commits are inspected. The 60-second timeout implementation is present in the integration branch, but the branch ancestry is not a substitute for reviewing the delta.
