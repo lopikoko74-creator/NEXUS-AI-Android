@@ -66,6 +66,7 @@ private fun NexusChatApp() {
     var showKnowledge by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
     var modelStatus by remember { mutableStateOf("Локальная модель проверяется при отправке сообщения") }
+    var modelProgress by remember { mutableStateOf(0f) }
     var isBusy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val engine = remember { NativeLlamaEngine.getInstance(context) }
@@ -83,8 +84,12 @@ private fun NexusChatApp() {
                     val imported = ModelStorage.importModel(context, uri)
                     try {
                         if (engine.isModelLoaded()) engine.cancelAndUnload()
-                        modelStatus = "Загружаю модель в память…"
-                        val info = engine.loadModel(imported)
+                        modelStatus = "Загружаю модель в память… 0%"
+                        modelProgress = 0f
+                        val info = engine.loadModel(imported) { progress ->
+                            modelProgress = progress
+                            modelStatus = "Загружаю модель в память… ${(progress * 100).toInt()}%"
+                        }
                         // Commit the new selection only after native loading succeeds.
                         modelPrefs.edit()
                             .putString("model_file", imported.absolutePath)
@@ -125,9 +130,13 @@ private fun NexusChatApp() {
                 if (saved == null) modelPrefs.edit().putString("model_file", discovered.absolutePath).apply()
                 isBusy = true
                 try {
-                    modelStatus = "Автоматически загружаю модель…"
+                    modelStatus = "Автоматически загружаю модель… 0%"
+                    modelProgress = 0f
                     NexusDiagnostics.record(context, "MODEL", "Автозагрузка модели при открытии чата: ${discovered.name}")
-                    val info = engine.loadModel(discovered)
+                    val info = engine.loadModel(discovered) { progress ->
+                        modelProgress = progress
+                        modelStatus = "Автоматически загружаю модель… ${(progress * 100).toInt()}%"
+                    }
                     modelStatus = "Модель активна • ${info.take(48)}"
                     NexusDiagnostics.record(context, "MODEL", "Автозагрузка модели завершена")
                 } catch (error: Exception) {
@@ -195,9 +204,13 @@ private fun NexusChatApp() {
                         return@launch
                     }
                     loadAttempted = true
-                    modelStatus = "Загружаю локальную модель…"
+                    modelStatus = "Загружаю локальную модель… 0%"
+                    modelProgress = 0f
                     NexusDiagnostics.record(context, "MODEL", "Chat requested local model load: ${savedModel.name}")
-                    engine.loadModel(savedModel)
+                    engine.loadModel(savedModel) { progress ->
+                        modelProgress = progress
+                        modelStatus = "Загружаю локальную модель… ${(progress * 100).toInt()}%"
+                    }
                     NexusDiagnostics.record(context, "MODEL", "Chat local model load completed")
                 }
                 modelStatus = "Модель активна • отвечаю локально"
