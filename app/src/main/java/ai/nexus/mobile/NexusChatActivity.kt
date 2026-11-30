@@ -201,9 +201,16 @@ private fun NexusChatApp() {
                     NexusDiagnostics.record(context, "MODEL", "Chat local model load completed")
                 }
                 modelStatus = "Модель активна • отвечаю локально"
+                val conversationContext = NexusConversationContext.build(
+                    messages.dropLast(1).takeLast(8).map { it.fromUser to it.text }
+                )
                 val knowledgeContext = NexusKnowledgeRetriever.buildContext(value, knowledge.map { it.title to it.body })
                 val prompt = buildString {
                     append("Ты NEXUS — личный автономный помощник. Отвечай по-русски, честно и понятно. Если не знаешь ответа, прямо скажи об этом. Не утверждай, что выполнил действие на устройстве, если оно не было выполнено.\n\n")
+                    if (conversationContext.isNotBlank()) {
+                        append(conversationContext)
+                        append("\n\nПродолжай разговор с учётом предыдущих реплик. Не повторяй их без необходимости.\n\n")
+                    }
                     if (knowledgeContext.isNotBlank()) {
                         append(knowledgeContext)
                         append("\n\nИспользуй эти заметки только если они относятся к вопросу. Если заметки не дают ответа, не выдумывай факты.\n\n")
