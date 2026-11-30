@@ -37,6 +37,15 @@ class NexusKnowledgeRetrieverTest {
     }
 
     @Test
+    fun matchesRussianWordInflections() {
+        val context = NexusKnowledgeRetriever.buildContext(
+            "что находится в телефоне?",
+            listOf("Основной телефон" to "POCO F6")
+        )
+        assertTrue(context.contains("POCO F6"))
+    }
+
+    @Test
     fun returnsEmptyWhenNothingMatches() {
         assertEquals(
             "",
