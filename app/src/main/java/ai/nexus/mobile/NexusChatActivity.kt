@@ -250,8 +250,9 @@ private fun NexusChatApp() {
                     append("Пользователь: $value\nNEXUS:")
                 }
                 inferenceStartedAt = android.os.SystemClock.elapsedRealtime()
-                NexusDiagnostics.record(context, "INFERENCE", "Локальная генерация началась; promptChars=${prompt.length}; maxTokens=384")
-                val answer = engine.generate(prompt, 384, structuredOutput = false)
+                NexusDiagnostics.record(context, "INFERENCE", "Локальная генерация началась; promptChars=${prompt.length}; maxTokens=160; timeoutSeconds=60")
+                modelStatus = "Генерирую ответ локально…"
+                val answer = engine.generate(prompt, 160, structuredOutput = false)
                 NexusDiagnostics.record(
                     context,
                     "INFERENCE",
