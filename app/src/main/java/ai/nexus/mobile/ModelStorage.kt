@@ -67,7 +67,7 @@ object ModelStorage {
                         if (count < 0) break
                         headerRead += count
                     }
-                    if (headerRead != 4 || String(header, Charsets.US_ASCII) != "GGUF") {
+                    if (headerRead != 4 || !hasGgufMagic(header)) {
                         throw IllegalArgumentException("Файл не прошёл проверку заголовка GGUF")
                     }
                     sink.write(header)
@@ -93,6 +93,13 @@ object ModelStorage {
             throw error
         }
     }
+    internal fun hasGgufMagic(header: ByteArray): Boolean =
+        header.size >= 4 &&
+            header[0] == 'G'.code.toByte() &&
+            header[1] == 'G'.code.toByte() &&
+            header[2] == 'U'.code.toByte() &&
+            header[3] == 'F'.code.toByte()
+
     /**
      * Remove stale model copies only after a replacement has loaded successfully.
      * This keeps one active GGUF and avoids silently deleting the previous model
