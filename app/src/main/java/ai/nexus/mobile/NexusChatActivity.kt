@@ -312,7 +312,7 @@ private fun NexusChatApp() {
                 IconButton(onClick = { modelPicker.launch(arrayOf("*/*")) }, enabled = !isBusy) {
                     Icon(Icons.Default.FolderOpen, contentDescription = "Добавить модель с телефона", tint = accent)
                 }
-                IconButton(onClick = {
+                TextButton(onClick = {
                     diagnosticReport = NexusDiagnosticReport.build(
                         appVersion = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "неизвестно" }.getOrDefault("неизвестно"),
                         androidVersion = "Android ${android.os.Build.VERSION.RELEASE} (SDK ${android.os.Build.VERSION.SDK_INT})",
@@ -322,8 +322,10 @@ private fun NexusChatApp() {
                         journal = NexusDiagnostics.read(context)
                     )
                     showDiagnostics = true
-                }) {
-                    Icon(Icons.Default.BugReport, contentDescription = "Отправить логи NEXUS", tint = accent)
+                }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)) {
+                    Icon(Icons.Default.BugReport, contentDescription = null, tint = accent)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Логи", color = accent, fontSize = 12.sp)
                 }
                 IconButton(onClick = { showKnowledge = true }) {
                     BadgedBox(badge = { if (knowledge.isNotEmpty()) Badge { Text(knowledge.size.toString()) } }) {
