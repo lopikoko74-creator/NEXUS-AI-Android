@@ -21,6 +21,8 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
+import java.io.File
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -59,6 +61,10 @@ private fun NexusChatApp() {
     var showTeach by remember { mutableStateOf(false) }
     var showKnowledge by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
+    var modelStatus by remember { mutableStateOf("Проверяю локальную модель…") }
+    var isBusy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val engine = remember { NativeLlamaEngine.getInstance(context) }
     val focus = LocalFocusManager.current
     val bg = Color(0xFF11141B)
     val panel = Color(0xFF1B202A)
@@ -77,30 +83,81 @@ private fun NexusChatApp() {
     }
     fun send() {
         val value = draft.trim()
-        if (value.isEmpty()) return
+        if (value.isEmpty() || isBusy) return
         val now = clockNow()
         messages.add(NexusChatMessage(System.currentTimeMillis(), true, value, now))
-        val failure = NexusFailureExplainer.explain(
-            kind = NexusFailureKind.MODEL_NOT_LOADED,
-            technicalCode = "MODEL_NOT_LOADED"
-        )
-        NexusDiagnostics.record(
-            context = context,
-            category = "MODEL",
-            message = "Chat response unavailable: MODEL_NOT_LOADED"
-        )
-        val explanationText = buildString {
-            appendLine(failure.title)
-            appendLine(failure.whatHappened)
-            appendLine()
-            appendLine("Что можно сделать:")
-            failure.suggestedFixes.forEach { appendLine("• $it") }
-            append("Переписка сохранена на этом устройстве. Я не отправлял сообщение во внешние сервисы.")
-        }
-        messages.add(NexusChatMessage(System.currentTimeMillis() + 1, false, explanationText, now))
         draft = ""
         persistChat()
         focus.clearFocus()
+        isBusy = true
+        modelStatus = "Подготавливаю локальную модель…"
+        scope.launch {
+            var loadAttempted = false
+            try {
+                if (!engine.isModelLoaded()) {
+                    val savedModel = prefsForModel(context).getString("model_file", null)?.let(::File)
+                    if (savedModel == null || !savedModel.isFile || !savedModel.canRead()) {
+                        val failure = NexusFailureExplainer.explain(
+                            kind = NexusFailureKind.MODEL_NOT_LOADED,
+                            technicalCode = "MODEL_NOT_LOADED"
+                        )
+                        NexusDiagnostics.record(context, "MODEL", "Chat response unavailable: MODEL_NOT_LOADED")
+                        messages.add(NexusChatMessage(
+                            System.currentTimeMillis(), false,
+                            buildString {
+                                appendLine(failure.title)
+                                appendLine(failure.whatHappened)
+                                appendLine()
+                                appendLine("Что можно сделать:")
+                                failure.suggestedFixes.forEach { appendLine("• $it") }
+                                append("Переписка сохранена на этом устройстве. Сообщение не отправлялось во внешние сервисы.")
+                            }, clockNow()
+                        ))
+                        modelStatus = "Модель не выбрана"
+                        persistChat()
+                        return@launch
+                    }
+                    loadAttempted = true
+                    modelStatus = "Загружаю локальную модель…"
+                    NexusDiagnostics.record(context, "MODEL", "Chat requested local model load: ${savedModel.name}")
+                    engine.loadModel(savedModel)
+                    NexusDiagnostics.record(context, "MODEL", "Chat local model load completed")
+                }
+                modelStatus = "Модель активна • отвечаю локально"
+                val prompt = "Ты NEXUS — личный автономный помощник. Отвечай по-русски, честно и понятно. Если не знаешь ответа, прямо скажи об этом. Не утверждай, что выполнил действие на устройстве, если оно не было выполнено.\\n\\nПользователь: $value\\nNEXUS:"
+                val answer = engine.generate(prompt, 160)
+                messages.add(NexusChatMessage(System.currentTimeMillis(), false, answer.ifBlank { "Модель вернула пустой ответ. Я не могу считать запрос выполненным." }, clockNow()))
+                NexusDiagnostics.record(context, "MODEL", "Chat inference completed")
+                persistChat()
+            } catch (error: Exception) {
+                val kind = if (loadAttempted) NexusFailureKind.MODEL_LOAD_FAILED else NexusFailureKind.UNKNOWN
+                val failure = NexusFailureExplainer.explain(
+                    kind = kind,
+                    technicalCode = if (loadAttempted) "MODEL_LOAD_FAILED" else "MODEL_INFERENCE_FAILED",
+                    verifiedDetail = error.message ?: error.javaClass.simpleName
+                )
+                NexusDiagnostics.record(
+                    context,
+                    if (loadAttempted) "MODEL_ERROR" else "INFERENCE_ERROR",
+                    if (loadAttempted) "Local model load failed: ${error.javaClass.simpleName}" else "Local inference failed: ${error.javaClass.simpleName}"
+                )
+                messages.add(NexusChatMessage(
+                    System.currentTimeMillis(), false,
+                    buildString {
+                        appendLine(failure.title)
+                        appendLine(failure.whatHappened)
+                        appendLine()
+                        appendLine("Что можно сделать:")
+                        failure.suggestedFixes.forEach { appendLine("• $it") }
+                        append("Подробности записаны в локальный журнал. Текст сообщения не записывался в журнал и не отправлялся во внешние сервисы.")
+                    }, clockNow()
+                ))
+                modelStatus = if (loadAttempted) "Не удалось загрузить модель" else "Ошибка локальной генерации"
+                persistChat()
+            } finally {
+                isBusy = false
+            }
+        }
     }
 
     MaterialTheme(colorScheme = darkColorScheme(
@@ -121,7 +178,7 @@ private fun NexusChatApp() {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(7.dp).background(Color(0xFF67D6A3), CircleShape))
                         Spacer(Modifier.width(6.dp))
-                        Text("Локальная память • модель не подключена", color = muted, fontSize = 11.sp)
+                        Text(modelStatus, color = muted, fontSize = 11.sp)
                     }
                 }
                 IconButton(onClick = { showKnowledge = true }) {
@@ -151,7 +208,7 @@ private fun NexusChatApp() {
                             }
                         }
                     )
-                    IconButton(onClick = { send() }, enabled = draft.isNotBlank(), modifier = Modifier.size(44.dp).background(accent, CircleShape)) {
+                    IconButton(onClick = { send() }, enabled = draft.isNotBlank() && !isBusy, modifier = Modifier.size(44.dp).background(accent, CircleShape)) {
                         Icon(Icons.Default.Send, contentDescription = "Отправить", tint = Color(0xFF11141B))
                     }
                 }
@@ -256,6 +313,8 @@ private fun NexusChatApp() {
         )
     }
 }
+
+private fun prefsForModel(context: android.content.Context) = context.getSharedPreferences("nexus_settings", android.content.Context.MODE_PRIVATE)
 
 private fun clockNow(): String = SimpleDateFormat("HH:mm", Locale("ru", "RU")).format(Date())
 
