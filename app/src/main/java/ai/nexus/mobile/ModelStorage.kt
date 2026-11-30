@@ -15,7 +15,11 @@ import java.util.UUID
  * Streaming copy avoids loading multi-gigabyte model files into memory.
  */
 object ModelStorage {
-    suspend fun importModel(context: Context, uri: Uri): File = withContext(Dispatchers.IO) {
+    suspend fun importModel(
+        context: Context,
+        uri: Uri,
+        onProgress: (copiedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
+    ): File = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
         val displayName = resolver.query(
             uri,
@@ -71,6 +75,8 @@ object ModelStorage {
                         throw IllegalArgumentException("Файл не прошёл проверку заголовка GGUF")
                     }
                     sink.write(header)
+                    var copiedBytes = header.size.toLong()
+                    var lastReportedBytes = 0L
                     val buffer = ByteArray(1024 * 1024)
                     while (true) {
                         if (StatFs(modelDir.absolutePath).availableBytes < 16L * 1024L * 1024L) {
@@ -79,7 +85,13 @@ object ModelStorage {
                         val count = source.read(buffer)
                         if (count < 0) break
                         sink.write(buffer, 0, count)
+                        copiedBytes += count
+                        if (copiedBytes - lastReportedBytes >= 16L * 1024L * 1024L) {
+                            withContext(Dispatchers.Main) { onProgress(copiedBytes, expectedSize) }
+                            lastReportedBytes = copiedBytes
+                        }
                     }
+                    withContext(Dispatchers.Main) { onProgress(copiedBytes, expectedSize) }
                     sink.fd.sync()
                 }
             }
