@@ -2,6 +2,7 @@ package ai.nexus.mobile
 
 import android.os.Bundle
 import android.net.Uri
+import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -19,12 +20,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import kotlinx.coroutines.launch
 import java.io.File
 import androidx.compose.ui.Alignment
@@ -64,6 +68,8 @@ private fun NexusChatApp() {
     var draft by remember { mutableStateOf("") }
     var showTeach by remember { mutableStateOf(false) }
     var showKnowledge by remember { mutableStateOf(false) }
+    var showDiagnostics by remember { mutableStateOf(false) }
+    var diagnosticReport by remember { mutableStateOf("") }
     var search by remember { mutableStateOf("") }
     var modelStatus by remember { mutableStateOf("Локальная модель проверяется при отправке сообщения") }
     var modelProgress by remember { mutableStateOf(0f) }
@@ -72,6 +78,7 @@ private fun NexusChatApp() {
     val engine = remember { NativeLlamaEngine.getInstance(context) }
     val modelPrefs = remember { prefsForModel(context) }
     val focus = LocalFocusManager.current
+    val clipboardManager = LocalClipboardManager.current
 
     // A model is copied into app-private storage once, then restored automatically.
     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -297,6 +304,19 @@ private fun NexusChatApp() {
                 IconButton(onClick = { modelPicker.launch(arrayOf("*/*")) }, enabled = !isBusy) {
                     Icon(Icons.Default.FolderOpen, contentDescription = "Добавить модель с телефона", tint = accent)
                 }
+                IconButton(onClick = {
+                    diagnosticReport = NexusDiagnosticReport.build(
+                        appVersion = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "неизвестно" }.getOrDefault("неизвестно"),
+                        androidVersion = "Android ${android.os.Build.VERSION.RELEASE} (SDK ${android.os.Build.VERSION.SDK_INT})",
+                        device = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".take(100),
+                        modelLoaded = engine.isModelLoaded(),
+                        operationBusy = isBusy,
+                        journal = NexusDiagnostics.read(context)
+                    )
+                    showDiagnostics = true
+                }) {
+                    Icon(Icons.Default.BugReport, contentDescription = "Отправить логи NEXUS", tint = accent)
+                }
                 IconButton(onClick = { showKnowledge = true }) {
                     BadgedBox(badge = { if (knowledge.isNotEmpty()) Badge { Text(knowledge.size.toString()) } }) {
                         Icon(Icons.Default.Bookmark, contentDescription = "Знания", tint = accent)
@@ -372,6 +392,53 @@ private fun NexusChatApp() {
                 }
             }
         }
+    }
+
+    if (showDiagnostics) {
+        AlertDialog(
+            onDismissRequest = { showDiagnostics = false },
+            containerColor = panel,
+            title = { Text("Диагностика NEXUS") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Отчёт содержит состояние приложения и технический журнал. Переписка, сохранённые знания, пароли и сама модель в него не включаются.",
+                        color = muted,
+                        fontSize = 13.sp
+                    )
+                    Text(
+                        "Размер отчёта: ${diagnosticReport.length()} символов",
+                        color = muted,
+                        fontSize = 11.sp
+                    )
+                    Text(
+                        "Нажми «Поделиться» и выбери ChatGPT либо скопируй текст и прикрепи его сюда.",
+                        color = Color(0xFFE9EDF5),
+                        fontSize = 13.sp
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "Диагностика NEXUS")
+                        putExtra(Intent.EXTRA_TEXT, diagnosticReport)
+                    }
+                    context.startActivity(Intent.createChooser(shareIntent, "Отправить отчёт NEXUS"))
+                    showDiagnostics = false
+                }) { Text("Поделиться") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        clipboardManager.setText(AnnotatedString(diagnosticReport))
+                        showDiagnostics = false
+                    }) { Text("Скопировать") }
+                    TextButton(onClick = { showDiagnostics = false }) { Text("Закрыть") }
+                }
+            }
+        )
     }
 
     if (showTeach) {
