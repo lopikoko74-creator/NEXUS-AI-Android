@@ -201,7 +201,15 @@ private fun NexusChatApp() {
                     NexusDiagnostics.record(context, "MODEL", "Chat local model load completed")
                 }
                 modelStatus = "Модель активна • отвечаю локально"
-                val prompt = "Ты NEXUS — личный автономный помощник. Отвечай по-русски, честно и понятно. Если не знаешь ответа, прямо скажи об этом. Не утверждай, что выполнил действие на устройстве, если оно не было выполнено.\n\nПользователь: $value\nNEXUS:"
+                val knowledgeContext = NexusKnowledgeRetriever.buildContext(value, knowledge.map { it.title to it.body })
+                val prompt = buildString {
+                    append("Ты NEXUS — личный автономный помощник. Отвечай по-русски, честно и понятно. Если не знаешь ответа, прямо скажи об этом. Не утверждай, что выполнил действие на устройстве, если оно не было выполнено.\\n\\n")
+                    if (knowledgeContext.isNotBlank()) {
+                        append(knowledgeContext)
+                        append("\\n\\nИспользуй эти заметки только если они относятся к вопросу. Если заметки не дают ответа, не выдумывай факты.\\n\\n")
+                    }
+                    append("Пользователь: $value\\nNEXUS:")
+                }
                 val answer = engine.generate(prompt, 384, structuredOutput = false)
                 messages.add(NexusChatMessage(System.currentTimeMillis(), false, answer.ifBlank { "Модель вернула пустой ответ. Я не могу считать запрос выполненным." }, clockNow()))
                 NexusDiagnostics.record(context, "MODEL", "Chat inference completed")
