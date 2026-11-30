@@ -6,6 +6,22 @@ package ai.nexus.mobile
  */
 object NexusKnowledgeRetriever {
     private val tokenPattern = Regex("[a-zа-яё0-9]{3,}")
+    private val suffixes = listOf(
+        "иями", "ями", "ами", "ого", "ему", "ому", "ыми", "ими",
+        "его", "ее", "ие", "ые", "ая", "яя", "ую", "юю",
+        "ых", "их", "ам", "ям", "ом", "ем", "ах", "ях",
+        "ов", "ев", "ей", "ой", "ый", "ий", "ая", "яя",
+        "а", "я", "ы", "и", "у", "ю", "е"
+    ).distinct().sortedByDescending { it.length }
+
+    private fun tokens(value: String): Set<String> =
+        tokenPattern.findAll(value.lowercase())
+            .map { match ->
+                val token = match.value
+                val suffix = suffixes.firstOrNull { token.endsWith(it) && token.length - it.length >= 4 }
+                if (suffix == null) token else token.dropLast(suffix.length)
+            }
+            .toSet()
 
     fun buildContext(
         query: String,
@@ -14,14 +30,12 @@ object NexusKnowledgeRetriever {
         maxChars: Int = 2_400
     ): String {
         if (query.isBlank() || notes.isEmpty() || maxItems <= 0 || maxChars <= 0) return ""
-        val queryTokens = tokenPattern.findAll(query.lowercase())
-            .map { it.value }
-            .toSet()
+        val queryTokens = tokens(query)
         if (queryTokens.isEmpty()) return ""
 
         val ranked = notes.mapIndexedNotNull { index, note ->
-            val titleTokens = tokenPattern.findAll(note.first.lowercase()).map { it.value }.toSet()
-            val bodyTokens = tokenPattern.findAll(note.second.lowercase()).map { it.value }.toSet()
+            val titleTokens = tokens(note.first)
+            val bodyTokens = tokens(note.second)
             val score = queryTokens.count { it in titleTokens } * 3 +
                 queryTokens.count { it in bodyTokens }
             if (score == 0) null else Triple(score, index, note)
