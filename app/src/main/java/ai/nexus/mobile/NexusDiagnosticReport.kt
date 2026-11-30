@@ -18,9 +18,9 @@ object NexusDiagnosticReport {
     ): String {
         val safeLines = journal.lineSequence()
             .filter { it.isNotBlank() }
+            .toList()
             .takeLast(MAX_LOG_LINES)
             .map(::redactLine)
-            .toList()
         val errors = safeLines.count {
             it.contains("[ERROR]", true) ||
                 it.contains("MODEL_ERROR", true) ||
@@ -55,17 +55,17 @@ object NexusDiagnosticReport {
 
     internal fun redactLine(value: String): String {
         var safe = value.replace(Regex("[\\r\\n\\t]+"), " ").take(1_000)
-        safe = safe.replace(Regex("""(?i)(bearer\\s+)[A-Za-z0-9._~+/=-]+"""), "$1[СКРЫТО]")
+        safe = safe.replace(Regex("""(?i)(bearer\s+)[A-Za-z0-9._~+/=-]+"""), "$1[СКРЫТО]")
         safe = safe.replace(
-            Regex("""(?i)((?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|passwd|secret)\\s*[:=]\\s*)[^\\s,;]+"""),
+            Regex("""(?i)((?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|passwd|secret)\s*[:=]\s*)[^\s,;]+"""),
             "$1[СКРЫТО]"
         )
-        safe = safe.replace(Regex("""[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}""", RegexOption.IGNORE_CASE), "[EMAIL СКРЫТ]")
+        safe = safe.replace(Regex("""[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}""", RegexOption.IGNORE_CASE), "[EMAIL СКРЫТ]")
         safe = safe.replace(
-            Regex("""(?i)(/data/(?:user|user_de|data)/[^\\s]+|/storage/emulated/\\d+/[^\\s]+|/sdcard/[^\\s]+|[A-Z]:\\\\Users\\\\[^\\\\\\s]+(?:\\\\[^\\s]*)?)"""),
+            Regex("""(?i)(/data/(?:user|user_de|data)/[^\s]+|/storage/emulated/\\d+/[^\s]+|/sdcard/[^\s]+|[A-Z]:\\\\Users\\\\[^\\\\\s]+(?:\\\\[^\s]*)?)"""),
             "[ЛИЧНЫЙ ПУТЬ СКРЫТ]"
         )
-        safe = safe.replace(Regex("""https?://[^\\s]+""", RegexOption.IGNORE_CASE), "[URL СКРЫТ]")
+        safe = safe.replace(Regex("""https?://[^\s]+""", RegexOption.IGNORE_CASE), "[URL СКРЫТ]")
         return safe
     }
 }
