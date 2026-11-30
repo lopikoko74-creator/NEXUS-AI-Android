@@ -92,3 +92,13 @@ Do not merge PR #11 solely because CI passes. It is the strongest current integr
 - Added the detailed, acceptance-gated implementation plan in [INFERENCE_LATENCY_TRIAGE_2026-11-30.md](INFERENCE_LATENCY_TRIAGE_2026-11-30.md). The new document was fetched back from GitHub to verify persistence.
 - Commit `5673ad28de49bd024454dcdac40337a6f5e75189` contains that triage document. No workflow run was returned for this commit at inspection time. PR #11 description was updated to link the new report; PR remains draft and must not be merged on this evidence.
 - No application source code was changed in this follow-up. No APK, device benchmark, or cancellation test is claimed.
+
+
+## Native inference metrics implementation (2026-11-30 23:59 local)
+
+- Added native monotonic timing around prompt prefill and token generation in `app/src/main/cpp/native-lib.cpp`; stores prompt-token count, prefill milliseconds, generated-token count, and generation milliseconds in atomic fields.
+- Added JNI `nativeGetLastMetrics()` and Kotlin consumption in `NativeLlamaEngine.generate()`; appends only numeric timing metadata to the private diagnostic journal, including derived tokens/second. No prompt or response text is included in this metrics event.
+- Commits: `7b8447cb823830d5635483a330c74d3e8bbbffe3` (native instrumentation), `a56b1904ebfa5f0c28777db2dd95fa26886648a6` (Kotlin diagnostics integration).
+- Both modified source files were fetched back from GitHub and checked for the expected JNI/diagnostic symbols.
+- GitHub Actions was triggered automatically by the PR update. Android CI run `46490319294` and validation run `46490319266` were observed as pending/queued at the time of this note. Build outcome and APK artifact are not yet confirmed.
+- The instrumentation is not a streaming implementation and does not itself make inference faster. It provides the measurements needed to identify prefill versus generation bottlenecks. POCO F6 device verification remains outstanding.
