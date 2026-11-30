@@ -132,19 +132,6 @@ object ModelStorage {
     internal fun matchesExpectedSize(expectedSize: Long, actualSize: Long): Boolean =
         expectedSize <= 0L || expectedSize == actualSize
 
-    /**
-     * Remove stale model copies only after a replacement has loaded successfully.
-     * This keeps one active GGUF and avoids silently deleting the previous model
-     * when an import or native load fails.
-     */
-    fun removeOtherModels(context: Context, keep: File) {
-        val modelDir = File(context.filesDir, "models")
-        val keepPath = keep.canonicalFile
-        modelDir.listFiles()
-            ?.filter { it.isFile && it.extension.equals("gguf", ignoreCase = true) && it.canonicalFile != keepPath }
-            ?.forEach { stale -> runCatching { stale.delete() } }
-    }
-
     fun listModels(context: Context): List<File> =
         File(context.filesDir, "models").listFiles()
             ?.filter { it.isFile && it.canRead() && it.extension.equals("gguf", ignoreCase = true) }
