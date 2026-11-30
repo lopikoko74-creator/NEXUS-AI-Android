@@ -39,6 +39,7 @@ This is an early local-chat implementation, not yet a finished autonomous assist
 - Нативная сборка llama.cpp через CMake/NDK; исходник llama.cpp зафиксирован на commit `ad9d9e8f50e6ff9a6bfbbdd3aef6d74a8428cf4e`.
 - JNI bridge для инициализации llama.cpp, загрузки GGUF, локальной генерации токенов, применения GGUF chat template и выгрузки модели из RAM.
 - Раздельные режимы генерации: свободный естественный язык для чата и JSON grammar-constrained decoding только для планировщика действий агента.
+- Ограниченный профиль чат-инференса для мобильного устройства: до 160 новых токенов на ответ и watchdog на 60 секунд; по тайм-ауту отдельная coroutine выставляет native cancellation flag, не ожидая возврата блокирующего JNI-вызова.
 - `VoiceAliasResolver`: нормализация разговорных названий и падежных форм приложений (например, «телега», «телегу», «телеграмм» → `Telegram`; «ватсап» → `WhatsApp`; «ютуб» → `YouTube`).
 - `AppCommandParser`: разбор ограниченных команд открытия приложений на русском языке.
 - `InstalledAppLauncher`: поиск установленных приложений по отображаемому имени и запуск через Android launcher intent.
