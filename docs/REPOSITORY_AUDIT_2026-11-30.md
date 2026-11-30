@@ -80,3 +80,15 @@ Do not merge PR #11 solely because CI passes. It is the strongest current integr
 - PR #11 is a large accumulated change set (more than 90 commits ahead of `main`, with 29 changed files at the latest comparison).
 - The successful CI evidence above is for commit `5491964db15506b1d691552dea9af37605b7caa2`, before these four post-audit commits. No workflow run or combined status is currently reported for the latest branch head; rerun CI before merge. PR #11 remains draft. GitHub mergeability has fluctuated between checks (`true` and `false`); the latest check after updating PR metadata reports `mergeable: false`. Treat the PR as not ready. Fresh CI and target-device tests are still required.
 - PR #10 and the integration branch have divergent commit histories (the compare reports 17 commits ahead and 4 behind when comparing the timeout branch to this branch). Do not close PR #10 or assume commit-level equivalence until the four missing commits are inspected. The 60-second timeout implementation is present in the integration branch, but the branch ancestry is not a substitute for reviewing the delta.
+
+
+## Follow-up latency inspection (2026-11-30 23:56 local)
+
+- Re-read this audit and the open-source review before continuing, then inspected the current PR #11 implementations of `NativeLlamaEngine.kt`, `native-lib.cpp`, `NexusChatActivity.kt`, and `NexusConversationContext.kt`.
+- Confirmed that the chat JNI API returns a single complete String, the native path accumulates the whole answer before returning, and the UI has no progressive token stream.
+- Confirmed that native inference clears llama.cpp memory before every prompt and re-evaluates the complete rendered prompt; current warm turns do not reuse KV state.
+- Current app diagnostics include prompt character count and total duration but do not expose prompt token count, prefill duration, generated token count, generation duration, or tokens/sec.
+- Inspected exact PR #7 patches: metadata-only speech diagnostics, confirmation persistence on dialog dismissal, 1.6-second partial finalization, Piper TTS fallback, and full AudioTrack buffer verification are real changes but are not in PR #11's changed-file set.
+- Added the detailed, acceptance-gated implementation plan in [INFERENCE_LATENCY_TRIAGE_2026-11-30.md](INFERENCE_LATENCY_TRIAGE_2026-11-30.md). The new document was fetched back from GitHub to verify persistence.
+- Commit `5673ad28de49bd024454dcdac40337a6f5e75189` contains that triage document. No workflow run was returned for this commit at inspection time. PR #11 description was updated to link the new report; PR remains draft and must not be merged on this evidence.
+- No application source code was changed in this follow-up. No APK, device benchmark, or cancellation test is claimed.
