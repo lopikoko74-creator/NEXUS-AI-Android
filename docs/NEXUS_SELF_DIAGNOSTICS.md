@@ -1,0 +1,52 @@
+# NEXUS Self-Diagnostics & Self-Explanation
+
+## Product rule
+
+NEXUS must explain failures in ordinary Russian, not expose a raw error code as the whole answer. It must distinguish verified facts from possible causes. If the cause is unknown, it must say so instead of inventing an explanation. It must never claim an action succeeded unless the executor confirms success.
+
+## User-facing report
+
+Each report should explain:
+1. What NEXUS was trying to do.
+2. What exactly did not work.
+3. What is known and what is only a possible cause.
+4. Concrete steps that may fix the problem.
+5. Whether a safe retry is available.
+6. Optional technical details for troubleshooting.
+
+## Failure lifecycle
+
+`DETECTED -> EXPLAINED -> RESOLVED` or `DETECTED -> EXPLAINED -> UNRESOLVED`.
+
+A report is not automatically a learning example. A proposed fix remains an unverified hypothesis until the user or a trusted verification step confirms that it worked.
+
+## Memory is not weight training
+
+- **Memory** stores incidents, user-approved notes, and confirmed solutions for later retrieval. It does not change neural-network weights.
+- **Training** consumes reviewed examples in a separate controlled run. It must be evaluated, versioned, checkpointed, and reversible.
+- Raw exceptions and unverified chat messages must never directly rewrite model weights.
+
+## Safety and privacy
+
+- Keep logs on-device by default; never upload private logs automatically.
+- Redact secrets, tokens, personal paths, device identifiers, and message contents from diagnostic exports.
+- Never run arbitrary shell commands or destructive fixes suggested by a model.
+- Ask before changing settings, deleting data, installing software, or performing external actions.
+- Retry only bounded safe operations.
+- Preserve technical codes for debugging, but do not make users interpret them.
+
+## Initial code foundation
+
+- `NexusDiagnostics.kt` is the existing bounded on-device technical journal.
+- `NexusFailureExplainer.kt` maps known failure categories to clear Russian explanations and actionable next steps.
+- `NexusLearningGate` rejects unresolved incidents and only creates a training-example object after a resolution is marked verified.
+
+## Remaining integration work
+
+1. Route model loader, permission, command parser, and action executor failures through `NexusFailureExplainer`.
+2. Show the explanation in chat, with retry only where safe.
+3. Persist incident history and resolution status locally.
+4. Add unit tests for every failure kind and the learning gate.
+5. Build a reviewed training-data export pipeline for the from-scratch model.
+
+This foundation does not automatically diagnose arbitrary native crashes, repair code, or train neural-network weights. Runtime components must provide accurate failure categories and verified facts.
