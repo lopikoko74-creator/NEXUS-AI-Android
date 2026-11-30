@@ -423,7 +423,7 @@ private fun NexusChatApp() {
                         fontSize = 13.sp
                     )
                     Text(
-                        "Размер отчёта: ${diagnosticReport.length()} символов. Перед отправкой можешь просмотреть содержимое ниже.",
+                        "Размер отчёта: ${diagnosticReport.length} символов. Перед отправкой можешь просмотреть содержимое ниже.",
                         color = muted,
                         fontSize = 11.sp
                     )
