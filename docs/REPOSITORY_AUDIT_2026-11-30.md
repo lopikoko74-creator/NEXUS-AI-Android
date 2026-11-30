@@ -1,0 +1,75 @@
+# NEXUS repository audit — 2026-11-30
+
+## Scope and source of truth
+
+This audit compares `main` with the active development branches and reviews the current PR file sets, key Kotlin/JNI paths, model strategy, diagnostics, voice hardening, and CI artifacts.
+
+- Default branch: `main`.
+- Audited integration branch: `fix/think-filter-and-hybrid-model-plan` (PR #11).
+- PR #11 is 85 commits ahead of `main`, with no commits behind at audit time. This is a large accumulated change set, not a small isolated patch.
+- The APK diagnostic supplied by the user reports version 0.5.283 and automatic model loading. The `main` README describes manual model loading, while the PR #11 chat implementation restores the saved app-private model automatically. Treat the APK, `main`, and PR #11 as distinct states until the installed build is matched to a commit.
+
+## Verified CI evidence
+
+For the PR #11 branch, the following GitHub Actions jobs were inspected directly:
+
+- Android assemble workflow run `46486603071`: job `assemble` completed successfully; unit tests, signed release APK assembly, upload and checksum steps succeeded.
+- NEXUS validation workflow run `46486603085`: job `android` completed successfully; unit tests and debug APK assembly succeeded.
+- Run `46486603071` produced artifact `nexus-ai-release-signed`, 27,443,239 bytes, SHA-256 `1683c651159ca485c34bd3750800a84415622affff1e49059f54c6c67c5216ff`.
+- These are CI results only. The artifact is not a GitHub Release and has not been installed or benchmarked on POCO F6 in this audit.
+
+## Keep — useful product work
+
+1. **Local GGUF runtime and storage** — keep the llama.cpp/JNI engine, streaming GGUF import, file validation, progress reporting, and private app storage.
+2. **Transactional model replacement** — keep the old model until the new one loads successfully; restore the old model after a failed load.
+3. **Local chat, conversation context and knowledge retrieval** — keep them; they support the personal-assistant product and do not require cloud inference.
+4. **Typed action planner and fail-closed policy** — keep the allow-listed action model and explicit confirmation for taps/text entry. Do not weaken confirmation to improve apparent autonomy.
+5. **Privacy-preserving diagnostics** — keep the report button and metadata-only voice diagnostics. Do not log recognized speech, prompts, model output, bearer tokens, or private paths.
+6. **Human-readable failure explanations** — keep them, but distinguish confirmed causes from hypotheses.
+7. **Response sanitizer** — keep as a presentation safety layer. It currently handles complete and unfinished `<think>` tags; it is not a universal parser for every model's private/control tokens.
+8. **Inference watchdog** — keep as a safety net. It requests native cancellation after 60 seconds; it does not make inference faster and must not be presented as a performance fix.
+9. **NEXUS CONTROL PC dashboard** — keep as a separate subproject under `nexus-control/`; it should not be coupled to Android chat or given unrestricted access.
+
+## Keep, but separate from the production path
+
+### From-scratch training prototype
+
+Keep `training/nexus_model.py`, `training/nexus_tokenizer.py`, and `training/train_nexus.py` because the project explicitly includes long-term research into training NEXUS weights from scratch.
+
+However, these files currently define a small randomly initialized byte-level Transformer training experiment. They do not provide a competitive assistant model, pretrained language capability, GGUF export, Android runtime integration, or a validated training corpus/evaluation pipeline. They must be labelled experimental and must not be described as the current intelligence behind the Android app.
+
+### NEXUS Local Bridge / Agensi
+
+Keep the Local Bridge and Agensi skill as an optional integration track, not a dependency of the phone assistant. The bridge is designed for an explicitly started, authenticated loopback service and USB ADB forwarding. The skill itself states that it must not be installed/sold as a working integration until a matching Android build and end-to-end tests exist.
+
+## Integrate from earlier branches after review
+
+PR #7 / branch `nexus/hardening-privacy-jarvis` contains useful changes that are not included in PR #11's current diff:
+
+- redact recognized speech and partial hypotheses from diagnostics;
+- preserve pending action confirmation when the dialog is dismissed by Back/outside tap;
+- shorten partial speech finalization delay from 3.0s to 1.6s;
+- use offline Piper voice for main chat with system TTS fallback;
+- verify the full AudioTrack sample buffer was accepted.
+
+These changes should be ported into the integration branch with tests and a fresh CI run. They are not yet claimed as part of PR #11.
+
+## Removed / corrected during this audit
+
+- Removed the unused `ModelStorage.removeOtherModels()` helper. It could delete every GGUF except the selected one, conflicting with the required rollback/fallback behavior. The audited chat flow does not call it.
+- Corrected the PR #11 README: old GGUF copies are retained as fallback; automatic cleanup is not performed.
+
+## Outstanding engineering risks and next steps
+
+1. **No streaming response UI.** The current chat waits for the full native generation result. Add a token/chunk callback or native queue and show the answer progressively.
+2. **No model router.** Qwen3-1.7B is a candidate only. First add explicit model profiles and benchmark both models on POCO F6; only then implement deterministic routing.
+3. **No device performance evidence.** Record prompt tokens, prompt-evaluation time, generated token count, generation time, tokens/second, memory pressure and thermal state. Never infer speed from parameter count alone.
+4. **Cancellation concurrency.** The JNI cancellation flag is atomic and can be set without taking the native mutex, which is the correct direction for interrupting a blocking call. Still add tests proving cancellation completes before another generation/load/unload touches the same context; serialize all model operations at the Kotlin layer.
+5. **Prompt/context budget.** Validate actual token counts, not only character counts. Keep headroom for chat template and generated tokens.
+6. **Sanitizer coverage.** Add tests for Qwen control tokens, malformed/nested tags, empty-after-filter output, and history persistence. Never expose raw reasoning while attempting recovery.
+7. **Model compatibility.** Confirm the exact Qwen3-1.7B GGUF architecture and chat template against the pinned llama.cpp revision before recommending it as a supported model.
+8. **Release/update safety.** Preserve the permanent signing key, package ID and monotonic versionCode; a CI artifact is not a published release and not proof of an installable in-place update.
+
+## Audit decision
+
+Do not merge PR #11 solely because CI passes. It is the strongest current integration candidate and its CI is green, but its 85-commit accumulated diff must be reviewed as a whole and then validated on the target POCO F6. Keep the existing working APK/model untouched until a signed, compatible update has been installed and smoke-tested.
