@@ -113,7 +113,7 @@ private fun NexusChatApp() {
                             .putString("model_file", imported.absolutePath)
                             .putString("model_name", imported.name)
                             .apply()
-                        ModelStorage.removeOtherModels(context, imported)
+                        // Keep previous GGUF files on-device so the user can retain a tested fallback model.
                         modelStatus = "Модель активна • ${info.take(48)}"
                         NexusDiagnostics.record(context, "MODEL", "Модель импортирована и загружена из внутреннего хранилища: ${imported.name}")
                     } catch (loadError: Exception) {
