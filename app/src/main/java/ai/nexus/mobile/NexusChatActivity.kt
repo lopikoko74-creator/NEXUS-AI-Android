@@ -238,7 +238,7 @@ private fun NexusChatApp() {
                 )
                 val knowledgeContext = NexusKnowledgeRetriever.buildContext(value, knowledge.map { it.title to it.body })
                 val prompt = buildString {
-                    append("Ты NEXUS — личный автономный помощник. Отвечай по-русски, честно и понятно. Если не знаешь ответа, прямо скажи об этом. Не утверждай, что выполнил действие на устройстве, если оно не было выполнено.\n\n")
+                    append("Ты NEXUS — личный автономный помощник. Отвечай по-русски, честно и понятно. Если не знаешь ответа, прямо скажи об этом. Не утверждай, что выполнил действие на устройстве, если оно не было выполнено. Не выводи служебные рассуждения, теги <think> или внутренние заметки; показывай только готовый ответ пользователю.\n\n")
                     if (conversationContext.isNotBlank()) {
                         append(conversationContext)
                         append("\n\nПродолжай разговор с учётом предыдущих реплик. Не повторяй их без необходимости.\n\n")
@@ -252,13 +252,19 @@ private fun NexusChatApp() {
                 inferenceStartedAt = android.os.SystemClock.elapsedRealtime()
                 NexusDiagnostics.record(context, "INFERENCE", "Локальная генерация началась; promptChars=${prompt.length}; maxTokens=160; timeoutSeconds=60")
                 modelStatus = "Генерирую ответ локально…"
-                val answer = engine.generate(prompt, 160, structuredOutput = false)
+                val rawAnswer = engine.generate(prompt, 160, structuredOutput = false)
+                val answer = NexusResponseSanitizer.sanitize(rawAnswer)
+                val durationMs = android.os.SystemClock.elapsedRealtime() - inferenceStartedAt
                 NexusDiagnostics.record(
                     context,
                     "INFERENCE",
-                    "Локальная генерация завершена; durationMs=${android.os.SystemClock.elapsedRealtime() - inferenceStartedAt}; answerChars=${answer.length}"
+                    "Локальная генерация завершена; durationMs=$durationMs; rawChars=${rawAnswer.length}; visibleChars=${answer.length}; thinkFiltered=${rawAnswer.length != answer.length}"
                 )
-                messages.add(NexusChatMessage(System.currentTimeMillis(), false, answer.ifBlank { "Модель вернула пустой ответ. Я не могу считать запрос выполненным." }, clockNow()))
+                val visibleAnswer = answer.ifBlank {
+                    NexusDiagnostics.record(context, "MODEL_OUTPUT_FILTERED", "Модель вернула только пустой или служебный блок; содержимое ответа не сохранялось")
+                    "Модель не сформировала видимый ответ. Служебный текст скрыт. Попробуй повторить запрос или использовать более компактную модель."
+                }
+                messages.add(NexusChatMessage(System.currentTimeMillis(), false, visibleAnswer, clockNow()))
                 NexusDiagnostics.record(context, "MODEL", "Chat inference completed")
                 persistChat()
             } catch (error: Exception) {
