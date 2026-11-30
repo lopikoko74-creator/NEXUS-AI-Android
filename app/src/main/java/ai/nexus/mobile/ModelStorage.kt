@@ -56,8 +56,8 @@ object ModelStorage {
             .replace(Regex("[^A-Za-z0-9._-]"), "_")
             .take(48)
             .ifBlank { "model" }
-        val target = File(modelDir, "$safeBase-\${UUID.randomUUID()}.gguf")
-        val temporary = File(modelDir, "\${target.name}.partial")
+        val target = File(modelDir, "$safeBase-${UUID.randomUUID()}.gguf")
+        val temporary = File(modelDir, "${target.name}.partial")
 
         try {
             val input = resolver.openInputStream(uri)
