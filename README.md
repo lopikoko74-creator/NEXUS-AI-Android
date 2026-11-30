@@ -17,10 +17,12 @@ The app launcher now opens the Telegram-inspired NEXUS chat screen:
 - Chat history persisted locally in app-private SharedPreferences.
 - “Teach NEXUS” dialog for explicitly saving facts, rules, and notes.
 - Local knowledge list with text search and timestamps.
-- Clear honesty about the current state: the chat does not fabricate model answers when no LLM is connected.
-- Existing voice/agent screen remains in the project as an internal activity while the messenger becomes the default home.
+- The chat is connected to the on-device llama.cpp runtime and uses free-form natural-language generation.
+- Chat history and explicitly taught notes are stored locally. Saved notes are not yet automatically retrieved into every prompt.
+- If the model is missing or fails, NEXUS reports the failure instead of inventing an answer.
+- Existing voice/agent screen remains in the project as an internal activity while the messenger is the default home.
 
-This is the first UI + local memory slice, not yet a conversational LLM integration. Next engineering step: connect the chat to the optional on-device llama.cpp runtime and retrieve relevant saved knowledge into prompts.
+This is an early local-chat implementation, not yet a finished autonomous assistant. Device-side performance and model compatibility still require validation on the POCO F6.
 
 ## Реализовано в текущей ветке
 
@@ -30,12 +32,15 @@ This is the first UI + local memory slice, not yet a conversational LLM integrat
 - Автоматическое восстановление пути и загрузка сохранённой модели при запуске чата; повторный импорт после обычного обновления APK не требуется.
 - Модель хранится на телефоне в приватных данных приложения, не в Git-репозитории. После удаления приложения Android удалит и эту копию.
 - Нативная сборка llama.cpp через CMake/NDK; исходник llama.cpp зафиксирован на commit `ad9d9e8f50e6ff9a6bfbbdd3aef6d74a8428cf4e`.
-- JNI bridge для инициализации llama.cpp, загрузки GGUF, локальной генерации токенов, применения GGUF chat template, JSON grammar-constrained decoding и выгрузки модели из RAM.
+- JNI bridge для инициализации llama.cpp, загрузки GGUF, локальной генерации токенов, применения GGUF chat template и выгрузки модели из RAM.
+- Раздельные режимы генерации: свободный естественный язык для чата и JSON grammar-constrained decoding только для планировщика действий агента.
 - `VoiceAliasResolver`: нормализация разговорных названий и падежных форм приложений (например, «телега», «телегу», «телеграмм» → `Telegram`; «ватсап» → `WhatsApp`; «ютуб» → `YouTube`).
 - `AppCommandParser`: разбор ограниченных команд открытия приложений на русском языке.
 - `InstalledAppLauncher`: поиск установленных приложений по отображаемому имени и запуск через Android launcher intent.
 - В интерфейсе добавлена текстовая консоль проверки команд: «Открой телегу», «Запусти ватсап», «Перейди в ютуб».
-- В основном экране доступны ручные управление загрузкой и выгрузкой GGUF; экран чата автоматически загружает ранее импортированную модель. В чате есть отдельная кнопка выбора GGUF с телефона для первоначального импорта или замены.
+- Первоначальный импорт GGUF выполняется один раз через системный выбор файла; далее чат автоматически находит и загружает приватную копию при запуске.
+- Замена модели транзакционная: NEXUS сохраняет предыдущую копию, пока новая не загрузилась; при ошибке пытается восстановить прежнюю модель. После успешной замены старые GGUF-копии очищаются.
+- В основном экране сохранены ручные элементы управления загрузкой и выгрузкой GGUF.
 - Сборка ограничена ABI `arm64-v8a`.
 - AccessibilityService зарегистрирован; чтение окон по умолчанию не выполняется.
 - Типизированная модель действий и fail-closed policy. Ввод и нажатия требуют подтверждения; отправка сообщений, звонки, удаление и покупки заблокированы до появления проверенных исполнителей.
@@ -52,7 +57,7 @@ This is the first UI + local memory slice, not yet a conversational LLM integrat
 
 ## Рекомендуемый стартовый профиль
 
-Для первого теста на POCO F6 используй GGUF 2–4B, квантование Q4_K_M, контекст 2048–4096. Загружай модель вручную и выгружай её после теста, если она больше не нужна.
+Выбранная основная модель проекта: **Qwen3.5-4B-Q4_K_M.gguf**. Первый импорт выполняется через кнопку-папку в чате. Модель хранится во внутренней приватной папке приложения `files/models`; после импорта NEXUS загружает её автоматически. Фактические скорость, нагрев и расход RAM необходимо проверить на POCO F6.
 
 ## Установка обновлений APK — важно
 
@@ -80,7 +85,7 @@ LLM не получает доступ к произвольному shell-ко�
 
 ## Offline unknown-command agent loop
 
-When the deterministic command parser cannot resolve a request, NEXUS can pass it to the locally loaded GGUF model through llama.cpp. The model's own GGUF chat template is applied when available, and constrained decoding restricts output to the versioned JSON action schema.
+When the deterministic command parser cannot resolve a request, NEXUS can pass it to the locally loaded GGUF model through llama.cpp. The model's own GGUF chat template is applied when available. Agent requests use structured mode with constrained JSON decoding; ordinary chat explicitly disables the action grammar and generates natural-language replies.
 
 The agent uses a bounded observe-plan-act loop (up to ten executed actions per task):
 1. Include the current visible accessibility labels as initial context.
@@ -93,7 +98,7 @@ The agent uses a bounded observe-plan-act loop (up to ten executed actions per t
 
 Supported model actions are opening an installed app, tapping an exact visible label, entering text into the focused editable field, going back, scrolling, waiting briefly for a screen transition, answering, and reporting completion/unsupported. Taps and text entry require explicit confirmation. Arbitrary shell commands, scripts, and unrestricted intents are never executable model actions. There are no dedicated send/call/delete/purchase tools; any UI sequence that could trigger an external or destructive effect can only proceed through visible, individually confirmed interactions.
 
-Inference runs on-device. No cloud inference endpoint is configured or required. The first GGUF import is a deliberate user action because the model can consume several gigabytes of storage and RAM. After that, the chat restores the app-private copy automatically on launch; model loading and memory use still need validation on the target phone. Device-side performance and actual model compatibility still require testing on the target phone.
+Inference runs on-device. No cloud inference endpoint is configured or required. The first GGUF import is a deliberate one-time user action because the model can consume several gigabytes of storage and RAM. After that, the chat restores the app-private copy automatically on launch. Replacing a model preserves the previous copy until the new one loads successfully; device-side model loading and memory use still need validation on the target phone. Device-side performance and actual model compatibility still require testing on the target phone.
 
 
 ## NEXUS CONTROL — PC dashboard
