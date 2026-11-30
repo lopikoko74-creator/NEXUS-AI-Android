@@ -259,7 +259,7 @@ private fun NexusChatApp() {
                         Text(modelStatus, color = muted, fontSize = 11.sp)
                     }
                 }
-                IconButton(onClick = { modelPicker.launch(arrayOf("*/*")) }) {
+                IconButton(onClick = { modelPicker.launch(arrayOf("*/*")) }, enabled = !isBusy) {
                     Icon(Icons.Default.FolderOpen, contentDescription = "Добавить модель с телефона", tint = accent)
                 }
                 IconButton(onClick = { showKnowledge = true }) {
