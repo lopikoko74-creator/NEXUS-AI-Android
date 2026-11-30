@@ -102,3 +102,12 @@ Do not merge PR #11 solely because CI passes. It is the strongest current integr
 - Both modified source files were fetched back from GitHub and checked for the expected JNI/diagnostic symbols.
 - GitHub Actions was triggered automatically by the PR update. Android CI run `46490319294` and validation run `46490319266` were observed as pending/queued at the time of this note. Build outcome and APK artifact are not yet confirmed.
 - The instrumentation is not a streaming implementation and does not itself make inference faster. It provides the measurements needed to identify prefill versus generation bottlenecks. POCO F6 device verification remains outstanding.
+
+
+## CI build verification — 2026-11-30
+
+- Android CI run [46490368117](https://github.com/lopikoko74-creator/NEXUS-AI-Android/actions/runs/46490368117) completed with conclusion `success` for PR merge-test commit `db79c8be97b0df085c844eaf865137f925a272ac` (PR head `7288777796e5be8249a54c06dab58ed40f7b4bc2` merged into base `fb3d8f96a04d42d465642f412dcac7e1049ced9c`).
+- Validation run [46490368111](https://github.com/lopikoko74-creator/NEXUS-AI-Android/actions/runs/46490368111) also completed successfully. Android CI reports unit tests, signed release assemble, artifact upload and checksum steps as successful.
+- Artifact `nexus-ai-release-signed` (ID `15412661980`) contains `app-release.apk` (83,427,829 bytes). Artifact ZIP SHA-256: `e044a90e55af376d57e04ac05c79c2910fc2a9b7db7dd1fdae5540887f8e9a68`; extracted APK SHA-256: `5337981e27e309c32ffc29911e13a6dc7dea041ae54cef2f06a45a82ce20d045`.
+- APK was extracted from the downloaded Actions artifact and inspected: package contains arm64-v8a native libraries including `libnexus-llama.so`, plus app DEX and Android manifest. Workflow's signed-release assemble and signed APK upload steps succeeded. The APK has not been installed or exercised on a POCO F6; no device inference/upgrade/signature-compatibility test is claimed.
+- This is a PR validation artifact built from GitHub's synthetic merge commit, not a published GitHub Release. Do not mark PR #11 merged or treat device acceptance as complete.
