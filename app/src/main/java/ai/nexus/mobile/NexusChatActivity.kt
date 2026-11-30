@@ -1,0 +1,261 @@
+package ai.nexus.mobile
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.LocalFocusManager
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private data class NexusChatMessage(val id: Long, val fromUser: Boolean, val text: String, val time: String)
+private data class NexusKnowledge(val id: Long, val title: String, val body: String, val createdAt: String)
+
+class NexusChatActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.statusBarColor = android.graphics.Color.rgb(17, 20, 27)
+        window.navigationBarColor = android.graphics.Color.rgb(17, 20, 27)
+        setContent { NexusChatApp() }
+    }
+}
+
+@Composable
+private fun NexusChatApp() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("nexus_personal_ai", android.content.Context.MODE_PRIVATE) }
+    val messages = remember { mutableStateListOf<NexusChatMessage>().apply { addAll(readMessages(prefs.getString("chat", "[]") ?: "[]")) } }
+    val knowledge = remember { mutableStateListOf<NexusKnowledge>().apply { addAll(readKnowledge(prefs.getString("knowledge", "[]") ?: "[]")) } }
+    var draft by remember { mutableStateOf("") }
+    var showTeach by remember { mutableStateOf(false) }
+    var showKnowledge by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf("") }
+    val focus = LocalFocusManager.current
+    val bg = Color(0xFF11141B)
+    val panel = Color(0xFF1B202A)
+    val accent = Color(0xFF8B9CFF)
+    val muted = Color(0xFF9AA4B5)
+
+    fun persistChat() {
+        val array = JSONArray()
+        messages.forEach { m -> array.put(JSONObject().put("id", m.id).put("user", m.fromUser).put("text", m.text).put("time", m.time)) }
+        prefs.edit().putString("chat", array.toString()).apply()
+    }
+    fun persistKnowledge() {
+        val array = JSONArray()
+        knowledge.forEach { k -> array.put(JSONObject().put("id", k.id).put("title", k.title).put("body", k.body).put("created", k.createdAt)) }
+        prefs.edit().putString("knowledge", array.toString()).apply()
+    }
+    fun send() {
+        val value = draft.trim()
+        if (value.isEmpty()) return
+        val now = clockNow()
+        messages.add(NexusChatMessage(System.currentTimeMillis(), true, value, now))
+        messages.add(NexusChatMessage(System.currentTimeMillis() + 1, false,
+            "Я сохранил нашу переписку на этом устройстве. Локальная языковая модель пока не подключена, поэтому не буду притворяться, что уже умею рассуждать. Нажми «Обучить», чтобы добавить проверенное знание в мою память.",
+            now))
+        draft = ""
+        persistChat()
+        focus.clearFocus()
+    }
+
+    MaterialTheme(colorScheme = darkColorScheme(
+        primary = accent, onPrimary = Color(0xFF10131A), background = bg, surface = panel,
+        onBackground = Color(0xFFE9EDF5), onSurface = Color(0xFFE9EDF5)
+    )) {
+        Scaffold(containerColor = bg, topBar = {
+            Row(
+                Modifier.fillMaxWidth().background(panel).statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.size(42.dp).background(Color(0xFF303A59), CircleShape), contentAlignment = Alignment.Center) {
+                    Text("N", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("NEXUS", fontWeight = FontWeight.Bold, fontSize = 18.sp, letterSpacing = 1.5.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(7.dp).background(Color(0xFF67D6A3), CircleShape))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Локальная память • модель не подключена", color = muted, fontSize = 11.sp)
+                    }
+                }
+                IconButton(onClick = { showKnowledge = true }) {
+                    BadgedBox(badge = { if (knowledge.isNotEmpty()) Badge { Text(knowledge.size.toString()) } }) {
+                        Icon(Icons.Default.Bookmark, contentDescription = "Знания", tint = accent)
+                    }
+                }
+                IconButton(onClick = { showTeach = true }) { Icon(Icons.Default.Add, contentDescription = "Обучить", tint = accent) }
+            }
+        }, bottomBar = {
+            Column(Modifier.fillMaxWidth().background(bg).navigationBarsPadding().padding(horizontal = 12.dp, vertical = 10.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().background(panel, RoundedCornerShape(26.dp)).padding(start = 16.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    BasicTextField(
+                        value = draft, onValueChange = { draft = it },
+                        modifier = Modifier.weight(1f).padding(vertical = 9.dp),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(accent),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { send() }),
+                        decorationBox = { inner ->
+                            Box {
+                                if (draft.isEmpty()) Text("Сообщение NEXUS…", color = muted)
+                                inner()
+                            }
+                        }
+                    )
+                    IconButton(onClick = { send() }, enabled = draft.isNotBlank(), modifier = Modifier.size(44.dp).background(accent, CircleShape)) {
+                        Icon(Icons.Default.Send, contentDescription = "Отправить", tint = Color(0xFF11141B))
+                    }
+                }
+                Text("Личные данные остаются на устройстве", color = muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 7.dp))
+            }
+        }) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                if (messages.isEmpty()) {
+                    Spacer(Modifier.weight(1f))
+                    Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.size(76.dp).background(Color(0xFF252D43), CircleShape), contentAlignment = Alignment.Center) {
+                            Text("N", color = accent, fontSize = 38.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.height(18.dp))
+                        Text("Привет. Я NEXUS.", fontSize = 23.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(8.dp))
+                        Text("Пока я только начинаю. Рассказывай, чему мне научиться, сохраняй заметки и постепенно собирай мою личную базу знаний.", color = muted, fontSize = 14.sp, lineHeight = 21.sp)
+                        Spacer(Modifier.height(20.dp))
+                        Button(onClick = { showTeach = true }, shape = RoundedCornerShape(18.dp)) {
+                            Icon(Icons.Default.Add, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Обучить NEXUS")
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                } else {
+                    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp), reverseLayout = false, contentPadding = PaddingValues(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        item {
+                            Text("СЕГОДНЯ", color = muted, fontSize = 10.sp, letterSpacing = 1.5.sp, modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp))
+                        }
+                        items(messages, key = { it.id }) { message ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start) {
+                                Column(
+                                    Modifier.widthIn(max = 320.dp).background(
+                                        if (message.fromUser) Color(0xFF34456F) else panel,
+                                        RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (message.fromUser) 18.dp else 5.dp, bottomEnd = if (message.fromUser) 5.dp else 18.dp)
+                                    ).padding(horizontal = 14.dp, vertical = 10.dp)
+                                ) {
+                                    Text(message.text, color = Color(0xFFF0F2F8), fontSize = 14.sp, lineHeight = 20.sp)
+                                    Text(message.time, color = Color(0xFFB4BED0), fontSize = 10.sp, modifier = Modifier.align(Alignment.End).padding(top = 5.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showTeach) {
+        var title by remember { mutableStateOf("") }
+        var body by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showTeach = false },
+            containerColor = panel,
+            title = { Text("Научи NEXUS") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Добавь факт, правило, инструкцию или заметку. Она сохранится локально и будет доступна для будущего поиска.", color = muted, fontSize = 13.sp)
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Короткое название") }, singleLine = true)
+                    OutlinedTextField(value = body, onValueChange = { body = it }, label = { Text("Чему меня научить?") }, minLines = 3)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = title.isNotBlank() && body.isNotBlank(), onClick = {
+                    knowledge.add(NexusKnowledge(System.currentTimeMillis(), title.trim(), body.trim(), clockNow()))
+                    persistKnowledge()
+                    showTeach = false
+                }) { Text("Сохранить знание") }
+            },
+            dismissButton = { TextButton(onClick = { showTeach = false }) { Text("Отмена") } }
+        )
+    }
+
+    if (showKnowledge) {
+        AlertDialog(
+            onDismissRequest = { showKnowledge = false },
+            containerColor = panel,
+            title = { Text("Мои знания · ${knowledge.size}") },
+            text = {
+                Column(Modifier.fillMaxWidth().heightIn(max = 440.dp)) {
+                    OutlinedTextField(value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Поиск по памяти") }, leadingIcon = { Icon(Icons.Default.Search, null) })
+                    Spacer(Modifier.height(10.dp))
+                    val filtered = knowledge.filter { it.title.contains(search, true) || it.body.contains(search, true) }
+                    if (filtered.isEmpty()) {
+                        Text(if (knowledge.isEmpty()) "Пока нет сохранённых знаний. Нажми «Обучить» и добавь первое." else "Ничего не найдено.", color = muted, fontSize = 13.sp)
+                    } else {
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(filtered, key = { it.id }) { item ->
+                                Column(Modifier.fillMaxWidth().background(bg, RoundedCornerShape(12.dp)).padding(12.dp)) {
+                                    Text(item.title, fontWeight = FontWeight.SemiBold)
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(item.body, color = muted, fontSize = 13.sp)
+                                    Text(item.createdAt, color = muted, fontSize = 10.sp, modifier = Modifier.align(Alignment.End).padding(top = 5.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showKnowledge = false; search = "" }) { Text("Закрыть") } }
+        )
+    }
+}
+
+private fun clockNow(): String = SimpleDateFormat("HH:mm", Locale("ru", "RU")).format(Date())
+
+private fun readMessages(raw: String): List<NexusChatMessage> = runCatching {
+    val a = JSONArray(raw)
+    (0 until a.length()).map { i ->
+        val o = a.getJSONObject(i)
+        NexusChatMessage(o.optLong("id", i.toLong()), o.optBoolean("user"), o.optString("text"), o.optString("time"))
+    }
+}.getOrDefault(emptyList())
+
+private fun readKnowledge(raw: String): List<NexusKnowledge> = runCatching {
+    val a = JSONArray(raw)
+    (0 until a.length()).map { i ->
+        val o = a.getJSONObject(i)
+        NexusKnowledge(o.optLong("id", i.toLong()), o.optString("title"), o.optString("body"), o.optString("created"))
+    }
+}.getOrDefault(emptyList())
