@@ -76,6 +76,7 @@ private fun NexusChatApp() {
     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
+                isBusy = true
                 try {
                     modelStatus = "Сохраняю модель на телефоне…"
                     val imported = ModelStorage.importModel(context, uri)
@@ -86,11 +87,13 @@ private fun NexusChatApp() {
                     if (engine.isModelLoaded()) engine.cancelAndUnload()
                     modelStatus = "Загружаю модель в память…"
                     val info = engine.loadModel(imported)
-                    modelStatus = "Модель активна • \${info.take(48)}"
-                    NexusDiagnostics.record(context, "MODEL", "Модель импортирована и загружена из внутреннего хранилища: \${imported.name}")
+                    modelStatus = "Модель активна • ${info.take(48)}"
+                    NexusDiagnostics.record(context, "MODEL", "Модель импортирована и загружена из внутреннего хранилища: ${imported.name}")
                 } catch (error: Exception) {
-                    modelStatus = "Не удалось подготовить модель: \${error.message ?: error.javaClass.simpleName}"
-                    NexusDiagnostics.record(context, "MODEL_ERROR", "Импорт/загрузка модели не удались: \${error.javaClass.simpleName}")
+                    modelStatus = "Не удалось подготовить модель: ${error.message ?: error.javaClass.simpleName}"
+                    NexusDiagnostics.record(context, "MODEL_ERROR", "Импорт/загрузка модели не удались: ${error.javaClass.simpleName}")
+                } finally {
+                    isBusy = false
                 }
             }
         }
@@ -106,15 +109,18 @@ private fun NexusChatApp() {
                 ?.maxByOrNull { it.lastModified() }
             if (discovered != null) {
                 if (saved == null) modelPrefs.edit().putString("model_file", discovered.absolutePath).apply()
+                isBusy = true
                 try {
                     modelStatus = "Автоматически загружаю модель…"
-                    NexusDiagnostics.record(context, "MODEL", "Автозагрузка модели при открытии чата: \${discovered.name}")
+                    NexusDiagnostics.record(context, "MODEL", "Автозагрузка модели при открытии чата: ${discovered.name}")
                     val info = engine.loadModel(discovered)
-                    modelStatus = "Модель активна • \${info.take(48)}"
+                    modelStatus = "Модель активна • ${info.take(48)}"
                     NexusDiagnostics.record(context, "MODEL", "Автозагрузка модели завершена")
                 } catch (error: Exception) {
-                    modelStatus = "Ошибка автозагрузки: \${error.message ?: error.javaClass.simpleName}"
-                    NexusDiagnostics.record(context, "MODEL_ERROR", "Автозагрузка модели не удалась: \${error.javaClass.simpleName}")
+                    modelStatus = "Ошибка автозагрузки: ${error.message ?: error.javaClass.simpleName}"
+                    NexusDiagnostics.record(context, "MODEL_ERROR", "Автозагрузка модели не удалась: ${error.javaClass.simpleName}")
+                } finally {
+                    isBusy = false
                 }
             } else {
                 modelStatus = "Модель не добавлена • нажми значок папки"
