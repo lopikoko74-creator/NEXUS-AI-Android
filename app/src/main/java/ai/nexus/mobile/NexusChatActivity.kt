@@ -61,7 +61,7 @@ private fun NexusChatApp() {
     var showTeach by remember { mutableStateOf(false) }
     var showKnowledge by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf("") }
-    var modelStatus by remember { mutableStateOf("Проверяю локальную модель…") }
+    var modelStatus by remember { mutableStateOf("Локальная модель проверяется при отправке сообщения") }
     var isBusy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val engine = remember { NativeLlamaEngine.getInstance(context) }
