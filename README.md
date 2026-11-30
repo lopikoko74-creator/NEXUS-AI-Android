@@ -2,6 +2,18 @@
 
 Локальный AI-агент для Android 16. Целевое устройство: POCO F6 (ARM64).
 
+## Personal AI messenger — first implementation
+
+The app launcher now opens the Telegram-inspired NEXUS chat screen:
+- Russian-first dark messenger layout with original NEXUS identity.
+- Chat history persisted locally in app-private SharedPreferences.
+- “Teach NEXUS” dialog for explicitly saving facts, rules, and notes.
+- Local knowledge list with text search and timestamps.
+- Clear honesty about the current state: the chat does not fabricate model answers when no LLM is connected.
+- Existing voice/agent screen remains in the project as an internal activity while the messenger becomes the default home.
+
+This is the first UI + local memory slice, not yet a conversational LLM integration. Next engineering step: connect the chat to the optional on-device llama.cpp runtime and retrieve relevant saved knowledge into prompts.
+
 ## Реализовано в текущей ветке
 
 - Jetpack Compose launcher UI.
