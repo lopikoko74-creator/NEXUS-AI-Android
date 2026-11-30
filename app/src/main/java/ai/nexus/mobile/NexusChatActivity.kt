@@ -124,7 +124,7 @@ private fun NexusChatApp() {
                     NexusDiagnostics.record(context, "MODEL", "Chat local model load completed")
                 }
                 modelStatus = "Модель активна • отвечаю локально"
-                val prompt = "Ты NEXUS — личный автономный помощник. Отвечай по-русски, честно и понятно. Если не знаешь ответа, прямо скажи об этом. Не утверждай, что выполнил действие на устройстве, если оно не было выполнено.\\n\\nПользователь: $value\\nNEXUS:"
+                val prompt = "Ты NEXUS — личный автономный помощник. Отвечай по-русски, честно и понятно. Если не знаешь ответа, прямо скажи об этом. Не утверждай, что выполнил действие на устройстве, если оно не было выполнено.\n\nПользователь: $value\nNEXUS:"
                 val answer = engine.generate(prompt, 160)
                 messages.add(NexusChatMessage(System.currentTimeMillis(), false, answer.ifBlank { "Модель вернула пустой ответ. Я не могу считать запрос выполненным." }, clockNow()))
                 NexusDiagnostics.record(context, "MODEL", "Chat inference completed")
