@@ -19,6 +19,8 @@ The app launcher now opens the Telegram-inspired NEXUS chat screen:
 - Local knowledge list with text search and timestamps.
 - The chat is connected to the on-device llama.cpp runtime and uses free-form natural-language generation.
 - Chat history and explicitly taught notes are stored locally. Before each reply, a bounded local keyword retriever adds only notes relevant to the current question to the on-device prompt; unrelated notes are excluded. This is retrieval from local storage, not automatic training of model weights.
+- The last eight non-empty chat turns are added as a bounded conversation transcript, preserving user/assistant roles and prioritizing the newest turns when the character budget is reached.
+- GGUF loading reports native loader progress in the chat status line; file copying remains streamed and does not load the multi-GB model into Java heap memory.
 - If the model is missing or fails, NEXUS reports the failure instead of inventing an answer.
 - Existing voice/agent screen remains in the project as an internal activity while the messenger is the default home.
 
