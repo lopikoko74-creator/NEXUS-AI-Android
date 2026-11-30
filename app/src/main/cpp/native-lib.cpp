@@ -2,6 +2,7 @@
 #include <android/log.h>
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -18,6 +19,10 @@ llama_context *g_context = nullptr;
 bool g_backend_initialized = false;
 std::atomic<bool> g_cancel_requested{false};
 std::atomic<float> g_load_progress{0.0f};
+std::atomic<int> g_last_prompt_tokens{0};
+std::atomic<int> g_last_generated_tokens{0};
+std::atomic<long long> g_last_prefill_ms{0};
+std::atomic<long long> g_last_generation_ms{0};
 
 bool on_model_load_progress(float progress, void *) {
     g_load_progress.store(progress, std::memory_order_relaxed);
@@ -189,6 +194,7 @@ Java_ai_nexus_mobile_NativeLlamaEngine_nativeGenerate(JNIEnv *env, jobject, jstr
     prompt_tokens.resize(static_cast<size_t>(prompt_count));
     llama_memory_clear(llama_get_memory(g_context), true);
 
+    const auto prefill_started = std::chrono::steady_clock::now();
     // Prefill in chunks no larger than n_batch (512). Sending the entire
     // prompt in one batch can exceed llama_context_params.n_batch and fail
     // during prompt evaluation even when the prompt fits inside n_ctx.
@@ -234,6 +240,11 @@ Java_ai_nexus_mobile_NativeLlamaEngine_nativeGenerate(JNIEnv *env, jobject, jstr
         }
     }
 
+    const auto prefill_finished = std::chrono::steady_clock::now();
+    g_last_prompt_tokens.store(prompt_count, std::memory_order_relaxed);
+    g_last_prefill_ms.store(std::chrono::duration_cast<std::chrono::milliseconds>(prefill_finished - prefill_started).count(), std::memory_order_relaxed);
+    g_last_generated_tokens.store(0, std::memory_order_relaxed);
+
     // Constrained decoding keeps the planner response inside the JSON action contract.
     static const char *json_grammar = R"GBNF(
 root ::= open_app | tap_text | enter_text | go_back | scroll | wait | answer | done | unsupported
@@ -278,6 +289,8 @@ ws ::= [ \t\n\r]*
 
     std::string output;
     output.reserve(static_cast<size_t>(token_limit) * 8);
+    const auto generation_started = std::chrono::steady_clock::now();
+    int generated_tokens = 0;
     llama_token token = LLAMA_TOKEN_NULL;
     int32_t position = prompt_count;
     for (int step = 0; step < token_limit; ++step) {
@@ -293,6 +306,7 @@ ws ::= [ \t\n\r]*
             return nullptr;
         }
         if (llama_vocab_is_eog(vocab, token)) break;
+        ++generated_tokens;
 
         char piece[8192];
         int32_t piece_size = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, false);
@@ -325,11 +339,27 @@ ws ::= [ \t\n\r]*
     }
 
     llama_sampler_free(sampler);
+    const auto generation_finished = std::chrono::steady_clock::now();
+    g_last_generated_tokens.store(generated_tokens, std::memory_order_relaxed);
+    g_last_generation_ms.store(std::chrono::duration_cast<std::chrono::milliseconds>(generation_finished - generation_started).count(), std::memory_order_relaxed);
     if (output.empty()) {
         throw_java(env, "java/lang/IllegalStateException", "The model generated an empty response");
         return nullptr;
     }
     return env->NewStringUTF(output.c_str());
+}
+
+extern "C" JNIEXPORT jlongArray JNICALL
+Java_ai_nexus_mobile_NativeLlamaEngine_nativeGetLastMetrics(JNIEnv *env, jobject) {
+    const jlong values[] = {
+        static_cast<jlong>(g_last_prompt_tokens.load(std::memory_order_relaxed)),
+        static_cast<jlong>(g_last_prefill_ms.load(std::memory_order_relaxed)),
+        static_cast<jlong>(g_last_generated_tokens.load(std::memory_order_relaxed)),
+        static_cast<jlong>(g_last_generation_ms.load(std::memory_order_relaxed))
+    };
+    jlongArray result = env->NewLongArray(4);
+    if (result != nullptr) env->SetLongArrayRegion(result, 0, 4, values);
+    return result;
 }
 
 extern "C" JNIEXPORT void JNICALL
