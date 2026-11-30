@@ -35,3 +35,12 @@ Keep NEXUS fully local and responsive on POCO F6. Model choice must not fragment
 ## Current implementation boundary
 
 The current branch adds output filtering for `<think>` blocks and preserves prior GGUF files after replacement. It still loads one selected model at a time and does not automatically route requests between 1.7B and 4B. The user must import the Qwen3-1.7B GGUF and validate it on the phone before it can become the fast-path model.
+
+
+## Work log — 2026-11-30
+
+- Added chat-side filtering for complete and interrupted `<think>` blocks.
+- Added JVM unit tests for the filter.
+- Preserved prior model files after a successful replacement.
+- PR #11 targets `main`; CI status is pending and must be checked before merging.
+- No POCO F6 APK install or device benchmark has been performed for this change.
