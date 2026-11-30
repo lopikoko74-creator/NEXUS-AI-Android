@@ -50,3 +50,20 @@ A report is not automatically a learning example. A proposed fix remains an unve
 5. Build a reviewed training-data export pipeline for the from-scratch model.
 
 This foundation does not automatically diagnose arbitrary native crashes, repair code, or train neural-network weights. Runtime components must provide accurate failure categories and verified facts.
+
+
+## Shareable diagnostic report
+
+The chat header exposes **Send NEXUS logs** (bug-report icon). The report is assembled on demand and can be copied or shared through Android's chooser; it is never uploaded automatically.
+
+Included:
+- app version, Android version, device model;
+- whether the local model is loaded and whether the app is currently busy;
+- the last 250 local journal entries and a simple error count.
+
+Excluded:
+- chat messages and saved knowledge;
+- GGUF model files and their contents;
+- private storage paths, email addresses, URLs, and values matching common credential patterns (redacted before export).
+
+The report is capped at 32 KB. The journal remains app-private. Redaction is a best-effort safety filter, so users should still review the report before sharing it. This report does not collect Android logcat or crash dumps; native process crashes may therefore require a separate reproduction or platform-level capture.
