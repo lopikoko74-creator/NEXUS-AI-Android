@@ -46,6 +46,20 @@ class NexusKnowledgeRetrieverTest {
     }
 
     @Test
+    fun oversizedTopMatchDoesNotHideShorterRelevantNote() {
+        val context = NexusKnowledgeRetriever.buildContext(
+            "основной телефон",
+            listOf(
+                "Основной телефон" to "Очень длинное описание ".repeat(20),
+                "Телефон" to "POCO F6"
+            ),
+            maxChars = 140
+        )
+        assertTrue(context.length <= 140)
+        assertTrue(context.contains("POCO F6"))
+    }
+
+    @Test
     fun returnsEmptyWhenNothingMatches() {
         assertEquals(
             "",
