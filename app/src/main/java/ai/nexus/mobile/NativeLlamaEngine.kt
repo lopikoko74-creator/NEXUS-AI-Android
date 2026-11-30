@@ -20,7 +20,7 @@ class NativeLlamaEngine private constructor(context: Context) {
 
     private external fun nativeInitialize()
     private external fun nativeLoadModel(path: String): String
-    private external fun nativeGenerate(prompt: String, maxTokens: Int): String
+    private external fun nativeGenerate(prompt: String, maxTokens: Int, structuredOutput: Boolean): String
     private external fun nativeUnloadModel()
     private external fun nativeCancel()
     private external fun nativeLoadProgress(): Float
@@ -63,11 +63,11 @@ class NativeLlamaEngine private constructor(context: Context) {
      * Runs inference entirely on-device. No network client or remote endpoint is used.
      * Output is deliberately capped because the agent expects a compact structured plan.
      */
-    suspend fun generate(prompt: String, maxTokens: Int = 384): String = withContext(Dispatchers.IO) {
+    suspend fun generate(prompt: String, maxTokens: Int = 384, structuredOutput: Boolean = false): String = withContext(Dispatchers.IO) {
         require(prompt.isNotBlank()) { "Пустой запрос к модели" }
         require(prompt.length <= 8_000) { "Запрос слишком длинный для локального контекста (лимит 8000 символов)" }
         check(loadedModelPath != null) { "Сначала загрузи локальную GGUF-модель" }
-        nativeGenerate(prompt, maxTokens.coerceIn(16, 160)).trim()
+        nativeGenerate(prompt, maxTokens.coerceIn(16, 512), structuredOutput).trim()
     }
 
     /**
