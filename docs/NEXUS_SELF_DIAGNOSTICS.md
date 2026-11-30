@@ -67,3 +67,12 @@ Excluded:
 - private storage paths, email addresses, URLs, and values matching common credential patterns (redacted before export); hardware identity numbers such as IMEI/serial are not collected.
 
 The report is capped at 32 KB. The journal remains app-private. Redaction is a best-effort safety filter, so users should still review the report before sharing it. This report does not collect Android logcat or crash dumps; native process crashes may therefore require a separate reproduction or platform-level capture.
+
+
+## Mobile inference timeout policy (2026-11-30)
+
+- Chat requests are capped at 160 generated tokens to avoid unnecessarily long responses on a phone.
+- A 60-second watchdog requests cancellation through the native llama.cpp abort flag. The watchdog runs independently of the blocking JNI call; a timeout must not wait for the JNI call to return before requesting cancellation.
+- A timeout is recorded as a local inference failure with elapsed duration and a human-readable explanation. The user must not be left with an indefinite “working” state.
+- This is a bounded-wait safeguard, not proof that the model is fast enough. Real generation speed, cancellation responsiveness, and memory behavior must still be measured on the POCO F6.
+- Do not claim the issue is resolved until an APK built from the change has been installed and a real on-device request has produced a response or a bounded timeout.
