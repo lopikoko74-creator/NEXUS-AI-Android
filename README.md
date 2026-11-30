@@ -25,15 +25,17 @@ This is the first UI + local memory slice, not yet a conversational LLM integrat
 ## Реализовано в текущей ветке
 
 - Jetpack Compose launcher UI.
-- Выбор GGUF через Android Storage Access Framework.
-- Потоковый импорт GGUF в приватное хранилище с проверкой заголовка и свободного места.
+- Однократный выбор GGUF с телефона через Android Storage Access Framework.
+- Потоковое копирование GGUF во внутреннее хранилище приложения (`files/models`) с проверкой заголовка и свободного места.
+- Автоматическое восстановление пути и загрузка сохранённой модели при запуске чата; повторный импорт после обычного обновления APK не требуется.
+- Модель хранится на телефоне в приватных данных приложения, не в Git-репозитории. После удаления приложения Android удалит и эту копию.
 - Нативная сборка llama.cpp через CMake/NDK; исходник llama.cpp зафиксирован на commit `ad9d9e8f50e6ff9a6bfbbdd3aef6d74a8428cf4e`.
 - JNI bridge для инициализации llama.cpp, загрузки GGUF, локальной генерации токенов, применения GGUF chat template, JSON grammar-constrained decoding и выгрузки модели из RAM.
 - `VoiceAliasResolver`: нормализация разговорных названий и падежных форм приложений (например, «телега», «телегу», «телеграмм» → `Telegram`; «ватсап» → `WhatsApp`; «ютуб» → `YouTube`).
 - `AppCommandParser`: разбор ограниченных команд открытия приложений на русском языке.
 - `InstalledAppLauncher`: поиск установленных приложений по отображаемому имени и запуск через Android launcher intent.
 - В интерфейсе добавлена текстовая консоль проверки команд: «Открой телегу», «Запусти ватсап», «Перейди в ютуб».
-- В интерфейсе добавлены ручные кнопки загрузки и выгрузки GGUF. Модель не загружается автоматически.
+- В основном экране доступны ручные управление загрузкой и выгрузкой GGUF; экран чата автоматически загружает ранее импортированную модель. В чате есть отдельная кнопка выбора GGUF с телефона для первоначального импорта или замены.
 - Сборка ограничена ABI `arm64-v8a`.
 - AccessibilityService зарегистрирован; чтение окон по умолчанию не выполняется.
 - Типизированная модель действий и fail-closed policy. Ввод и нажатия требуют подтверждения; отправка сообщений, звонки, удаление и покупки заблокированы до появления проверенных исполнителей.
@@ -91,7 +93,7 @@ The agent uses a bounded observe-plan-act loop (up to ten executed actions per t
 
 Supported model actions are opening an installed app, tapping an exact visible label, entering text into the focused editable field, going back, scrolling, waiting briefly for a screen transition, answering, and reporting completion/unsupported. Taps and text entry require explicit confirmation. Arbitrary shell commands, scripts, and unrestricted intents are never executable model actions. There are no dedicated send/call/delete/purchase tools; any UI sequence that could trigger an external or destructive effect can only proceed through visible, individually confirmed interactions.
 
-Inference runs on-device. No cloud inference endpoint is configured or required. Model loading remains a deliberate user action because GGUF files can consume several gigabytes of memory. Device-side performance and actual model compatibility still require testing on the target phone.
+Inference runs on-device. No cloud inference endpoint is configured or required. The first GGUF import is a deliberate user action because the model can consume several gigabytes of storage and RAM. After that, the chat restores the app-private copy automatically on launch; model loading and memory use still need validation on the target phone. Device-side performance and actual model compatibility still require testing on the target phone.
 
 
 ## NEXUS CONTROL — PC dashboard
