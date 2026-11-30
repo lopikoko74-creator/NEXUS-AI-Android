@@ -45,15 +45,15 @@ object NexusKnowledgeRetriever {
 
         if (ranked.isEmpty()) return ""
         val output = StringBuilder("Релевантные заметки, сохранённые пользователем локально:\n")
-        for ((_, _, note) in ranked) {
+        for ((rankIndex, rankedNote) in ranked.withIndex()) {
+            val note = rankedNote.third
             val entry = "- ${note.first.trim()}: ${note.second.trim()}\n"
             val remaining = maxChars - output.length
             if (entry.length <= remaining) {
                 output.append(entry)
-            } else if (remaining >= 48) {
-                // A single oversized note must not hide shorter relevant notes.
+            } else if (rankIndex == ranked.lastIndex && remaining >= 48) {
+                // Clip only the final match; earlier oversized notes must not hide shorter matches.
                 output.append(entry.take(remaining - 1)).append("…")
-                break
             }
         }
         return if (output.length == "Релевантные заметки, сохранённые пользователем локально:\n".length) "" else output.toString().trim()
