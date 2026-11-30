@@ -194,6 +194,7 @@ private fun NexusChatApp() {
         modelStatus = "Подготавливаю локальную модель…"
         scope.launch {
             var loadAttempted = false
+            var inferenceStartedAt = 0L
             try {
                 if (!engine.isModelLoaded()) {
                     val savedModel = prefsForModel(context).getString("model_file", null)?.let(::File)
@@ -245,7 +246,14 @@ private fun NexusChatApp() {
                     }
                     append("Пользователь: $value\nNEXUS:")
                 }
+                inferenceStartedAt = android.os.SystemClock.elapsedRealtime()
+                NexusDiagnostics.record(context, "INFERENCE", "Локальная генерация началась; promptChars=${prompt.length}; maxTokens=384")
                 val answer = engine.generate(prompt, 384, structuredOutput = false)
+                NexusDiagnostics.record(
+                    context,
+                    "INFERENCE",
+                    "Локальная генерация завершена; durationMs=${android.os.SystemClock.elapsedRealtime() - inferenceStartedAt}; answerChars=${answer.length}"
+                )
                 messages.add(NexusChatMessage(System.currentTimeMillis(), false, answer.ifBlank { "Модель вернула пустой ответ. Я не могу считать запрос выполненным." }, clockNow()))
                 NexusDiagnostics.record(context, "MODEL", "Chat inference completed")
                 persistChat()
@@ -259,7 +267,7 @@ private fun NexusChatApp() {
                 NexusDiagnostics.record(
                     context,
                     if (loadAttempted) "MODEL_ERROR" else "INFERENCE_ERROR",
-                    if (loadAttempted) "Local model load failed: ${error.javaClass.simpleName}" else "Local inference failed: ${error.javaClass.simpleName}"
+                    if (loadAttempted) "Local model load failed: ${error.javaClass.simpleName}; detail=${error.message.orEmpty().take(240)}" else "Local inference failed: ${error.javaClass.simpleName}; durationMs=${if (inferenceStartedAt > 0L) android.os.SystemClock.elapsedRealtime() - inferenceStartedAt else 0L}; detail=${error.message.orEmpty().take(240)}"
                 )
                 messages.add(NexusChatMessage(
                     System.currentTimeMillis(), false,
