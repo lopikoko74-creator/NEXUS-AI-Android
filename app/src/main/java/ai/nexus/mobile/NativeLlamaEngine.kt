@@ -8,6 +8,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Thin Android bridge to the pinned llama.cpp runtime.
@@ -20,7 +21,8 @@ class NativeLlamaEngine private constructor(context: Context) {
 
     private external fun nativeInitialize()
     private external fun nativeLoadModel(path: String): String
-    private external fun nativeGenerate(prompt: String, maxTokens: Int): String
+    private external fun nativeGenerate(prompt: String, maxTokens: Int, structuredOutput: Boolean): String
+    private external fun nativeGetLastMetrics(): LongArray
     private external fun nativeUnloadModel()
     private external fun nativeCancel()
     private external fun nativeLoadProgress(): Float
@@ -60,15 +62,58 @@ class NativeLlamaEngine private constructor(context: Context) {
     }
 
     /**
-     * Runs inference entirely on-device. No network client or remote endpoint is used.
-     * Output is deliberately capped because the agent expects a compact structured plan.
+     * Runs inference entirely on-device. A separate watchdog coroutine requests
+     * native cancellation after a bounded interval; it must not wait for the
+     * blocking JNI call to return before setting the native cancellation flag.
      */
-    suspend fun generate(prompt: String, maxTokens: Int = 384): String = withContext(Dispatchers.IO) {
+    suspend fun generate(prompt: String, maxTokens: Int = 160, structuredOutput: Boolean = false): String {
         require(prompt.isNotBlank()) { "Пустой запрос к модели" }
         require(prompt.length <= 8_000) { "Запрос слишком длинный для локального контекста (лимит 8000 символов)" }
         check(loadedModelPath != null) { "Сначала загрузи локальную GGUF-модель" }
-        nativeGenerate(prompt, maxTokens.coerceIn(16, 160)).trim()
+
+        return withContext(Dispatchers.IO) {
+            coroutineScope {
+                val timedOut = AtomicBoolean(false)
+                val watchdog = launch {
+                    delay(INFERENCE_TIMEOUT_MS)
+                    timedOut.set(true)
+                    nativeCancel()
+                }
+                try {
+                    val result = nativeGenerate(prompt, maxTokens.coerceIn(16, 256), structuredOutput).trim()
+                    if (timedOut.get()) {
+                        throw IllegalStateException(timeoutMessage())
+                    }
+                    runCatching {
+                        val metrics = nativeGetLastMetrics()
+                        if (metrics.size == 4) {
+                            val promptTokens = metrics[0]
+                            val prefillMs = metrics[1]
+                            val generatedTokens = metrics[2]
+                            val generationMs = metrics[3]
+                            val tokensPerSecond = if (generationMs > 0L) generatedTokens * 1000.0 / generationMs else 0.0
+                            NexusDiagnostics.record(
+                                appContext,
+                                "INFERENCE_METRICS",
+                                "promptTokens=$promptTokens; prefillMs=$prefillMs; generatedTokens=$generatedTokens; generationMs=$generationMs; tokensPerSecond=${"%.2f".format(java.util.Locale.US, tokensPerSecond)}"
+                            )
+                        }
+                    }
+                    result
+                } catch (error: Exception) {
+                    if (timedOut.get()) {
+                        throw IllegalStateException(timeoutMessage(), error)
+                    }
+                    throw error
+                } finally {
+                    watchdog.cancel()
+                }
+            }
+        }
     }
+
+    private fun timeoutMessage() =
+        "Генерация остановлена: превышен лимит ожидания 60 секунд. Попробуй более короткий запрос."
 
     /**
      * Interrupts model loading or token generation before waiting for the native
@@ -95,6 +140,7 @@ class NativeLlamaEngine private constructor(context: Context) {
     fun isModelLoaded(): Boolean = loadedModelPath != null
 
     companion object {
+        private const val INFERENCE_TIMEOUT_MS = 60_000L
         @Volatile private var instance: NativeLlamaEngine? = null
 
         fun getInstance(context: Context): NativeLlamaEngine =

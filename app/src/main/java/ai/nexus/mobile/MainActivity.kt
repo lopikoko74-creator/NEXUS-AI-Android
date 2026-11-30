@@ -103,7 +103,7 @@ class MainActivity : ComponentActivity() {
     private fun createAgentLoop(onEvent: (NexusAgentEvent) -> Unit = {}): NexusAgentLoop {
         val engine = NativeLlamaEngine.getInstance(this)
         return NexusAgentLoop(
-            generate = { prompt -> engine.generate(prompt, 128) },
+            generate = { prompt -> engine.generate(prompt, 128, structuredOutput = true) },
             execute = { plan, userConfirmed ->
                 when (plan) {
                     is NexusAiPlan.OpenApp -> when (val result = InstalledAppLauncher.launch(this, plan.appName)) {

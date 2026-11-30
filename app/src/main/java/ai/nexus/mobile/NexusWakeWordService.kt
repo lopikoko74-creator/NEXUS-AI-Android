@@ -363,7 +363,7 @@ class NexusWakeWordService : Service() {
             add("Initial screen: ${screen.take(1200)}")
         }
         val loop = NexusAgentLoop(
-            generate = { prompt -> engine.generate(prompt, 128) },
+            generate = { prompt -> engine.generate(prompt, 128, structuredOutput = true) },
             execute = { plan, userConfirmed ->
                 when (plan) {
                     is NexusAiPlan.OpenApp -> when (val opened = InstalledAppLauncher.launch(this@NexusWakeWordService, plan.appName)) {

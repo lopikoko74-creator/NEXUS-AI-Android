@@ -2,18 +2,51 @@
 
 Локальный AI-агент для Android 16. Целевое устройство: POCO F6 (ARM64).
 
+## Принцип NEXUS: честность и объяснение ошибок
+
+NEXUS должен говорить, когда он чего-то не знает, не понял команду или не смог выполнить действие. Вместо одного технического кода он объясняет, что пытался сделать, что не получилось, что известно достоверно, какие причины лишь возможны и как попробовать исправить проблему.
+
+Основа человеко-понятной диагностики находится в `NexusFailureExplainer.kt`; существующий локальный технический журнал — в `NexusDiagnostics.kt`. Архитектурные правила описаны в [NEXUS Self-Diagnostics](docs/NEXUS_SELF_DIAGNOSTICS.md).
+
+В чате есть кнопка **«Логи»** с иконкой диагностики. Она собирает диагностический отчёт с версией приложения, Android/устройством, состоянием локальной модели и последними техническими событиями. Отчёт можно скопировать или передать через системное меню Android (например, в ChatGPT). Переписка, сохранённые знания и GGUF не экспортируются; перед отправкой скрываются похожие на секреты значения, email, URL и личные пути. Передача происходит только после нажатия пользователя.
+
+Важно: запись ошибки в память не означает обучение весов нейросети. Инцидент становится обучающим примером только после подтверждения успешного исправления. Обучение собственных весов проводится отдельно, с оценкой качества, версиями checkpoints и возможностью отката.
+
+## Personal AI messenger — first implementation
+
+The app launcher now opens the Telegram-inspired NEXUS chat screen:
+- Russian-first dark messenger layout with original NEXUS identity.
+- Chat history persisted locally in app-private SharedPreferences.
+- “Teach NEXUS” dialog for explicitly saving facts, rules, and notes.
+- Local knowledge list with text search and timestamps.
+- The chat is connected to the on-device llama.cpp runtime and uses free-form natural-language generation.
+- Chat history and explicitly taught notes are stored locally. Before each reply, a bounded local keyword retriever adds only notes relevant to the current question to the on-device prompt; unrelated notes are excluded. This is retrieval from local storage, not automatic training of model weights.
+- The last eight non-empty chat turns are added as a bounded conversation transcript, preserving user/assistant roles and prioritizing the newest turns when the character budget is reached.
+- GGUF import reports streamed copy progress, then native loader progress in the chat status line; copying does not load the multi-GB model into Java heap memory.
+- If the model is missing or fails, NEXUS reports the failure instead of inventing an answer.
+- Existing voice/agent screen remains in the project as an internal activity while the messenger is the default home.
+
+This is an early local-chat implementation, not yet a finished autonomous assistant. Device-side performance and model compatibility still require validation on the POCO F6.
+
 ## Реализовано в текущей ветке
 
 - Jetpack Compose launcher UI.
-- Выбор GGUF через Android Storage Access Framework.
-- Потоковый импорт GGUF в приватное хранилище с проверкой заголовка и свободного места.
+- Однократный выбор GGUF с телефона через Android Storage Access Framework.
+- Потоковое копирование GGUF во внутреннее хранилище приложения (`files/models`) с проверкой заголовка и свободного места.
+- Во время потокового импорта свободное место проверяется относительно уже прочитанного блока данных (без ложного отказа на EOF); при известном размере источника проверяется полнота копии.
+- Автоматическое восстановление пути и загрузка сохранённой модели при запуске чата; повторный импорт после обычного обновления APK не требуется.
+- Модель хранится на телефоне в приватных данных приложения, не в Git-репозитории. После удаления приложения Android удалит и эту копию.
 - Нативная сборка llama.cpp через CMake/NDK; исходник llama.cpp зафиксирован на commit `ad9d9e8f50e6ff9a6bfbbdd3aef6d74a8428cf4e`.
-- JNI bridge для инициализации llama.cpp, загрузки GGUF, локальной генерации токенов, применения GGUF chat template, JSON grammar-constrained decoding и выгрузки модели из RAM.
+- JNI bridge для инициализации llama.cpp, загрузки GGUF, локальной генерации токенов, применения GGUF chat template и выгрузки модели из RAM.
+- Раздельные режимы генерации: свободный естественный язык для чата и JSON grammar-constrained decoding только для планировщика действий агента.
+- Ограниченный профиль чат-инференса для мобильного устройства: до 160 новых токенов на ответ и watchdog на 60 секунд; по тайм-ауту отдельная coroutine выставляет native cancellation flag, не ожидая возврата блокирующего JNI-вызова.
 - `VoiceAliasResolver`: нормализация разговорных названий и падежных форм приложений (например, «телега», «телегу», «телеграмм» → `Telegram`; «ватсап» → `WhatsApp`; «ютуб» → `YouTube`).
 - `AppCommandParser`: разбор ограниченных команд открытия приложений на русском языке.
 - `InstalledAppLauncher`: поиск установленных приложений по отображаемому имени и запуск через Android launcher intent.
 - В интерфейсе добавлена текстовая консоль проверки команд: «Открой телегу», «Запусти ватсап», «Перейди в ютуб».
-- В интерфейсе добавлены ручные кнопки загрузки и выгрузки GGUF. Модель не загружается автоматически.
+- Первоначальный импорт GGUF выполняется один раз через системный выбор файла; далее чат автоматически находит и загружает приватную копию при запуске.
+- Замена модели транзакционная: NEXUS сохраняет предыдущую копию, пока новая не загрузилась; при ошибке пытается восстановить прежнюю модель. После успешной замены предыдущая GGUF-копия также сохраняется как резервная: автоматическая очистка старых моделей отключена, чтобы не потерять рабочую модель.
+- В основном экране сохранены ручные элементы управления загрузкой и выгрузкой GGUF.
 - Сборка ограничена ABI `arm64-v8a`.
 - AccessibilityService зарегистрирован; чтение окон по умолчанию не выполняется.
 - Типизированная модель действий и fail-closed policy. Ввод и нажатия требуют подтверждения; отправка сообщений, звонки, удаление и покупки заблокированы до появления проверенных исполнителей.
@@ -30,7 +63,7 @@
 
 ## Рекомендуемый стартовый профиль
 
-Для первого теста на POCO F6 используй GGUF 2–4B, квантование Q4_K_M, контекст 2048–4096. Загружай модель вручную и выгружай её после теста, если она больше не нужна.
+Текущая проверенная пользователем модель: **Qwen3.5-4B-Q4_K_M.gguf**; её производительность на POCO F6 пока не подтверждена. Кандидат для ускоренного режима: **Qwen3-1.7B Q4_K_M GGUF**. Предыдущие GGUF сохраняются на устройстве после замены, чтобы можно было вернуться к прежней модели. Целевая архитектура — гибридная: компактная модель для быстрых повседневных задач и 4B для сложных запросов; автоматическая маршрутизация пока не реализована. Подробности: [NEXUS Model Strategy](docs/NEXUS_MODEL_STRATEGY.md).
 
 ## Установка обновлений APK — важно
 
@@ -58,7 +91,7 @@ LLM не получает доступ к произвольному shell-ко�
 
 ## Offline unknown-command agent loop
 
-When the deterministic command parser cannot resolve a request, NEXUS can pass it to the locally loaded GGUF model through llama.cpp. The model's own GGUF chat template is applied when available, and constrained decoding restricts output to the versioned JSON action schema.
+When the deterministic command parser cannot resolve a request, NEXUS can pass it to the locally loaded GGUF model through llama.cpp. The model's own GGUF chat template is applied when available. Agent requests use structured mode with constrained JSON decoding; ordinary chat explicitly disables the action grammar and generates natural-language replies.
 
 The agent uses a bounded observe-plan-act loop (up to ten executed actions per task):
 1. Include the current visible accessibility labels as initial context.
@@ -71,7 +104,7 @@ The agent uses a bounded observe-plan-act loop (up to ten executed actions per t
 
 Supported model actions are opening an installed app, tapping an exact visible label, entering text into the focused editable field, going back, scrolling, waiting briefly for a screen transition, answering, and reporting completion/unsupported. Taps and text entry require explicit confirmation. Arbitrary shell commands, scripts, and unrestricted intents are never executable model actions. There are no dedicated send/call/delete/purchase tools; any UI sequence that could trigger an external or destructive effect can only proceed through visible, individually confirmed interactions.
 
-Inference runs on-device. No cloud inference endpoint is configured or required. Model loading remains a deliberate user action because GGUF files can consume several gigabytes of memory. Device-side performance and actual model compatibility still require testing on the target phone.
+Inference runs on-device. No cloud inference endpoint is configured or required. The first GGUF import is a deliberate one-time user action because the model can consume several gigabytes of storage and RAM. After that, the chat restores the app-private copy automatically on launch. Replacing a model preserves the previous copy until the new one loads successfully; device-side model loading and memory use still need validation on the target phone. Device-side performance and actual model compatibility still require testing on the target phone.
 
 
 ## NEXUS CONTROL — PC dashboard

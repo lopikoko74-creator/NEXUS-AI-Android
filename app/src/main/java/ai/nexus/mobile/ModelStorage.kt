@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.util.UUID
 
 /**
@@ -15,7 +16,11 @@ import java.util.UUID
  * Streaming copy avoids loading multi-gigabyte model files into memory.
  */
 object ModelStorage {
-    suspend fun importModel(context: Context, uri: Uri): File = withContext(Dispatchers.IO) {
+    suspend fun importModel(
+        context: Context,
+        uri: Uri,
+        onProgress: (copiedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> }
+    ): File = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
         val displayName = resolver.query(
             uri,
@@ -65,21 +70,41 @@ object ModelStorage {
                     while (headerRead < header.size) {
                         val count = source.read(header, headerRead, header.size - headerRead)
                         if (count < 0) break
+                        if (count == 0) continue
                         headerRead += count
                     }
-                    if (headerRead != 4 || String(header, Charsets.US_ASCII) != "GGUF") {
+                    if (headerRead != 4 || !hasGgufMagic(header)) {
                         throw IllegalArgumentException("Файл не прошёл проверку заголовка GGUF")
                     }
+                    if (!hasSpaceForChunk(StatFs(modelDir.absolutePath).availableBytes, headerRead)) {
+                        throw IllegalStateException("Недостаточно свободного места для заголовка модели")
+                    }
                     sink.write(header)
+                    var copiedBytes = header.size.toLong()
+                    var lastReportedBytes = 0L
                     val buffer = ByteArray(1024 * 1024)
                     while (true) {
-                        if (StatFs(modelDir.absolutePath).availableBytes < 16L * 1024L * 1024L) {
-                            throw IllegalStateException("Недостаточно места: импорт остановлен до заполнения памяти")
-                        }
                         val count = source.read(buffer)
                         if (count < 0) break
+                        if (count == 0) continue
+                        // Check the bytes actually read, not before reading: EOF must not
+                        // fail just because free space is below an arbitrary reserve.
+                        if (!hasSpaceForChunk(StatFs(modelDir.absolutePath).availableBytes, count)) {
+                            throw IllegalStateException("Недостаточно места: импорт остановлен до заполнения памяти")
+                        }
                         sink.write(buffer, 0, count)
+                        copiedBytes += count
+                        if (copiedBytes - lastReportedBytes >= 16L * 1024L * 1024L) {
+                            withContext(Dispatchers.Main) { onProgress(copiedBytes, expectedSize) }
+                            lastReportedBytes = copiedBytes
+                        }
                     }
+                    if (!matchesExpectedSize(expectedSize, copiedBytes)) {
+                        throw IOException(
+                            "Размер GGUF не совпал: ожидалось $expectedSize байт, скопировано $copiedBytes"
+                        )
+                    }
+                    withContext(Dispatchers.Main) { onProgress(copiedBytes, expectedSize) }
                     sink.fd.sync()
                 }
             }
@@ -93,4 +118,23 @@ object ModelStorage {
             throw error
         }
     }
+
+    internal fun hasGgufMagic(header: ByteArray): Boolean =
+        header.size >= 4 &&
+            header[0] == 'G'.code.toByte() &&
+            header[1] == 'G'.code.toByte() &&
+            header[2] == 'U'.code.toByte() &&
+            header[3] == 'F'.code.toByte()
+
+    internal fun hasSpaceForChunk(availableBytes: Long, chunkBytes: Int): Boolean =
+        chunkBytes >= 0 && availableBytes >= chunkBytes.toLong()
+
+    internal fun matchesExpectedSize(expectedSize: Long, actualSize: Long): Boolean =
+        expectedSize <= 0L || expectedSize == actualSize
+
+    fun listModels(context: Context): List<File> =
+        File(context.filesDir, "models").listFiles()
+            ?.filter { it.isFile && it.canRead() && it.extension.equals("gguf", ignoreCase = true) }
+            ?.sortedByDescending { it.lastModified() }
+            ?: emptyList()
 }
