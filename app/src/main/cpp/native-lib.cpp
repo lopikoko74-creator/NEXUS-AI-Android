@@ -116,7 +116,7 @@ Java_ai_nexus_mobile_NativeLlamaEngine_nativeLoadModel(JNIEnv *env, jobject, jst
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_ai_nexus_mobile_NativeLlamaEngine_nativeGenerate(JNIEnv *env, jobject, jstring jprompt, jint max_tokens) {
+Java_ai_nexus_mobile_NativeLlamaEngine_nativeGenerate(JNIEnv *env, jobject, jstring jprompt, jint max_tokens, jboolean structured_output) {
     if (jprompt == nullptr) {
         throw_java(env, "java/lang/IllegalArgumentException", "Prompt is empty");
         return nullptr;
@@ -130,7 +130,7 @@ Java_ai_nexus_mobile_NativeLlamaEngine_nativeGenerate(JNIEnv *env, jobject, jstr
         throw_java(env, "java/lang/IllegalArgumentException", "Prompt must contain 1..24000 UTF-8 bytes");
         return nullptr;
     }
-    const int token_limit = std::max(16, std::min(static_cast<int>(max_tokens), 160));
+    const int token_limit = std::max(16, std::min(static_cast<int>(max_tokens), 512));
 
     std::lock_guard<std::mutex> lock(g_mutex);
     g_cancel_requested.store(false, std::memory_order_relaxed);
@@ -259,14 +259,17 @@ ws ::= [ \t\n\r]*
         throw_java(env, "java/lang/IllegalStateException", "Could not create sampler chain");
         return nullptr;
     }
-    // Grammar support varies between llama.cpp builds and model vocabularies.
-    // A grammar initialization failure must not abort inference: the Kotlin planner
-    // independently parses and validates every generated action before execution.
-    llama_sampler *grammar_sampler = llama_sampler_init_grammar(vocab, json_grammar, "root");
-    if (grammar_sampler != nullptr) {
-        llama_sampler_chain_add(sampler, grammar_sampler);
-    } else {
-        LOGE("JSON action grammar unavailable; using parser-validated fallback decoding");
+    // Structured mode is reserved for the agent planner. Ordinary chat must
+    // remain free-form natural language and must not be forced into action JSON.
+    if (structured_output == JNI_TRUE) {
+        // Grammar support varies between llama.cpp builds and model vocabularies.
+        // Kotlin independently parses and validates every proposed action.
+        llama_sampler *grammar_sampler = llama_sampler_init_grammar(vocab, json_grammar, "root");
+        if (grammar_sampler != nullptr) {
+            llama_sampler_chain_add(sampler, grammar_sampler);
+        } else {
+            LOGE("JSON action grammar unavailable; using parser-validated fallback decoding");
+        }
     }
     llama_sampler_chain_add(sampler, llama_sampler_init_top_k(40));
     llama_sampler_chain_add(sampler, llama_sampler_init_top_p(0.90f, 1));
