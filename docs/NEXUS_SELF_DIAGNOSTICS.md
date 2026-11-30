@@ -76,3 +76,16 @@ The report is capped at 32 KB. The journal remains app-private. Redaction is a b
 - A timeout is recorded as a local inference failure with elapsed duration and a human-readable explanation. The user must not be left with an indefinite “working” state.
 - This is a bounded-wait safeguard, not proof that the model is fast enough. Real generation speed, cancellation responsiveness, and memory behavior must still be measured on the POCO F6.
 - Do not claim the issue is resolved until an APK built from the change has been installed and a real on-device request has produced a response or a bounded timeout.
+
+
+## Model output privacy and hybrid model direction (2026-11-30)
+
+- Chat presentation passes raw model output through `NexusResponseSanitizer` before the response is shown or persisted.
+- Complete `<think>...</think>` blocks are removed. If generation ends with an unclosed `<think>` block, the unfinished block and everything after it are withheld.
+- The model prompt also asks for a user-facing answer only. Prompt wording is not treated as a security boundary; output filtering is the actual presentation safeguard.
+- The raw model response is never written to the diagnostic journal. Diagnostics record only character counts and whether filtering changed the output.
+- If filtering leaves no visible answer, NEXUS shows a safe retry hint instead of exposing internal text.
+- Unit tests cover complete, unclosed, mixed-case, ordinary-text, and blank-output cases.
+- Previous GGUF files are retained after a successful model replacement so a smaller candidate can be tested without deleting the current model. Only one model is loaded in native memory at a time.
+- Target architecture: hybrid local inference. A compact 1–2B model is the fast path for routine chat and simple requests; a stronger 4B model is reserved for complex reasoning. Shared conversation history and local knowledge remain model-independent.
+- This hybrid routing is a design target, not yet implemented. Do not claim automatic routing, simultaneous model loading, or device-side performance until code and POCO F6 tests confirm them.
