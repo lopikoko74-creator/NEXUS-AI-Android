@@ -80,9 +80,24 @@ private fun NexusChatApp() {
         if (value.isEmpty()) return
         val now = clockNow()
         messages.add(NexusChatMessage(System.currentTimeMillis(), true, value, now))
-        messages.add(NexusChatMessage(System.currentTimeMillis() + 1, false,
-            "Я сохранил нашу переписку на этом устройстве. Локальная языковая модель пока не подключена, поэтому не буду притворяться, что уже умею рассуждать. Нажми «Обучить», чтобы добавить проверенное знание в мою память.",
-            now))
+        val failure = NexusFailureExplainer.explain(
+            kind = NexusFailureKind.MODEL_NOT_LOADED,
+            technicalCode = "MODEL_NOT_LOADED"
+        )
+        NexusDiagnostics.record(
+            context = context,
+            category = "MODEL",
+            message = "Chat response unavailable: MODEL_NOT_LOADED"
+        )
+        val explanationText = buildString {
+            appendLine(failure.title)
+            appendLine(failure.whatHappened)
+            appendLine()
+            appendLine("Что можно сделать:")
+            failure.suggestedFixes.forEach { appendLine("• $it") }
+            append("Переписка сохранена на этом устройстве. Я не отправлял сообщение во внешние сервисы.")
+        }
+        messages.add(NexusChatMessage(System.currentTimeMillis() + 1, false, explanationText, now))
         draft = ""
         persistChat()
         focus.clearFocus()
