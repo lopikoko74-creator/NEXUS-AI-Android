@@ -1,8 +1,11 @@
 package ai.nexus.mobile
 
 import android.os.Bundle
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Send
@@ -65,7 +69,60 @@ private fun NexusChatApp() {
     var isBusy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val engine = remember { NativeLlamaEngine.getInstance(context) }
+    val modelPrefs = remember { prefsForModel(context) }
     val focus = LocalFocusManager.current
+
+    // A model is copied into app-private storage once, then restored automatically.
+    val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    modelStatus = "Сохраняю модель на телефоне…"
+                    val imported = ModelStorage.importModel(context, uri)
+                    modelPrefs.edit()
+                        .putString("model_file", imported.absolutePath)
+                        .putString("model_name", imported.name)
+                        .apply()
+                    if (engine.isModelLoaded()) engine.cancelAndUnload()
+                    modelStatus = "Загружаю модель в память…"
+                    val info = engine.loadModel(imported)
+                    modelStatus = "Модель активна • \${info.take(48)}"
+                    NexusDiagnostics.record(context, "MODEL", "Модель импортирована и загружена из внутреннего хранилища: \${imported.name}")
+                } catch (error: Exception) {
+                    modelStatus = "Не удалось подготовить модель: \${error.message ?: error.javaClass.simpleName}"
+                    NexusDiagnostics.record(context, "MODEL_ERROR", "Импорт/загрузка модели не удались: \${error.javaClass.simpleName}")
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (!engine.isModelLoaded()) {
+            val saved = modelPrefs.getString("model_file", null)?.let(::File)
+                ?.takeIf { it.isFile && it.canRead() }
+            val discovered = saved ?: File(context.filesDir, "models")
+                .listFiles()
+                ?.filter { it.isFile && it.canRead() && it.extension.equals("gguf", ignoreCase = true) }
+                ?.maxByOrNull { it.lastModified() }
+            if (discovered != null) {
+                if (saved == null) modelPrefs.edit().putString("model_file", discovered.absolutePath).apply()
+                try {
+                    modelStatus = "Автоматически загружаю модель…"
+                    NexusDiagnostics.record(context, "MODEL", "Автозагрузка модели при открытии чата: \${discovered.name}")
+                    val info = engine.loadModel(discovered)
+                    modelStatus = "Модель активна • \${info.take(48)}"
+                    NexusDiagnostics.record(context, "MODEL", "Автозагрузка модели завершена")
+                } catch (error: Exception) {
+                    modelStatus = "Ошибка автозагрузки: \${error.message ?: error.javaClass.simpleName}"
+                    NexusDiagnostics.record(context, "MODEL_ERROR", "Автозагрузка модели не удалась: \${error.javaClass.simpleName}")
+                }
+            } else {
+                modelStatus = "Модель не добавлена • нажми значок папки"
+            }
+        } else {
+            modelStatus = "Модель уже активна"
+        }
+    }
     val bg = Color(0xFF11141B)
     val panel = Color(0xFF1B202A)
     val accent = Color(0xFF8B9CFF)
@@ -180,6 +237,9 @@ private fun NexusChatApp() {
                         Spacer(Modifier.width(6.dp))
                         Text(modelStatus, color = muted, fontSize = 11.sp)
                     }
+                }
+                IconButton(onClick = { modelPicker.launch(arrayOf("*/*")) }) {
+                    Icon(Icons.Default.FolderOpen, contentDescription = "Добавить модель с телефона", tint = accent)
                 }
                 IconButton(onClick = { showKnowledge = true }) {
                     BadgedBox(badge = { if (knowledge.isNotEmpty()) Badge { Text(knowledge.size.toString()) } }) {
