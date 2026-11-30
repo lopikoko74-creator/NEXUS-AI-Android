@@ -18,7 +18,7 @@ The app launcher now opens the Telegram-inspired NEXUS chat screen:
 - “Teach NEXUS” dialog for explicitly saving facts, rules, and notes.
 - Local knowledge list with text search and timestamps.
 - The chat is connected to the on-device llama.cpp runtime and uses free-form natural-language generation.
-- Chat history and explicitly taught notes are stored locally. Saved notes are not yet automatically retrieved into every prompt.
+- Chat history and explicitly taught notes are stored locally. Before each reply, a bounded local keyword retriever adds only notes relevant to the current question to the on-device prompt; unrelated notes are excluded. This is retrieval from local storage, not automatic training of model weights.
 - If the model is missing or fails, NEXUS reports the failure instead of inventing an answer.
 - Existing voice/agent screen remains in the project as an internal activity while the messenger is the default home.
 
