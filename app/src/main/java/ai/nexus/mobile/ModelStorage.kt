@@ -103,7 +103,7 @@ object ModelStorage {
         val keepPath = keep.canonicalFile
         modelDir.listFiles()
             ?.filter { it.isFile && it.extension.equals("gguf", ignoreCase = true) && it.canonicalFile != keepPath }
-            ?.forEach { it.delete() }
+            ?.forEach { stale -> runCatching { stale.delete() } }
     }
 
     fun listModels(context: Context): List<File> =
