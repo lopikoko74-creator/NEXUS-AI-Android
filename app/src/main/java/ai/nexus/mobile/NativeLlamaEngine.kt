@@ -22,6 +22,7 @@ class NativeLlamaEngine private constructor(context: Context) {
     private external fun nativeInitialize()
     private external fun nativeLoadModel(path: String): String
     private external fun nativeGenerate(prompt: String, maxTokens: Int, structuredOutput: Boolean): String
+    private external fun nativeGetLastMetrics(): LongArray
     private external fun nativeUnloadModel()
     private external fun nativeCancel()
     private external fun nativeLoadProgress(): Float
@@ -82,6 +83,21 @@ class NativeLlamaEngine private constructor(context: Context) {
                     val result = nativeGenerate(prompt, maxTokens.coerceIn(16, 256), structuredOutput).trim()
                     if (timedOut.get()) {
                         throw IllegalStateException(timeoutMessage())
+                    }
+                    runCatching {
+                        val metrics = nativeGetLastMetrics()
+                        if (metrics.size == 4) {
+                            val promptTokens = metrics[0]
+                            val prefillMs = metrics[1]
+                            val generatedTokens = metrics[2]
+                            val generationMs = metrics[3]
+                            val tokensPerSecond = if (generationMs > 0L) generatedTokens * 1000.0 / generationMs else 0.0
+                            NexusDiagnostics.record(
+                                appContext,
+                                "INFERENCE_METRICS",
+                                "promptTokens=$promptTokens; prefillMs=$prefillMs; generatedTokens=$generatedTokens; generationMs=$generationMs; tokensPerSecond=${"%.2f".format(java.util.Locale.US, tokensPerSecond)}"
+                            )
+                        }
                     }
                     result
                 } catch (error: Exception) {
