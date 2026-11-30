@@ -9,11 +9,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -410,22 +413,28 @@ private fun NexusChatApp() {
             containerColor = panel,
             title = { Text("Диагностика NEXUS") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(
                         "Отчёт содержит состояние приложения и технический журнал. Переписка, сохранённые знания, пароли и сама модель в него не включаются.",
                         color = muted,
                         fontSize = 13.sp
                     )
                     Text(
-                        "Размер отчёта: ${diagnosticReport.length()} символов",
+                        "Размер отчёта: ${diagnosticReport.length()} символов. Перед отправкой можешь просмотреть содержимое ниже.",
                         color = muted,
                         fontSize = 11.sp
                     )
-                    Text(
-                        "Нажми «Поделиться» и выбери ChatGPT либо скопируй текст и прикрепи его сюда.",
-                        color = Color(0xFFE9EDF5),
-                        fontSize = 13.sp
-                    )
+                    SelectionContainer {
+                        Text(
+                            diagnosticReport,
+                            color = Color(0xFFE9EDF5),
+                            fontSize = 10.sp,
+                            lineHeight = 14.sp
+                        )
+                    }
                 }
             },
             confirmButton = {
