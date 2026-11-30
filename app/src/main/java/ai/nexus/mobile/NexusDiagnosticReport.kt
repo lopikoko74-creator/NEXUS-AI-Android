@@ -57,7 +57,7 @@ object NexusDiagnosticReport {
         var safe = value.replace(Regex("[\\r\\n\\t]+"), " ").take(1_000)
         safe = safe.replace(Regex("""(?i)(bearer\s+)[A-Za-z0-9._~+/=-]+"""), "$1[СКРЫТО]")
         safe = safe.replace(
-            Regex("""(?i)((?:api[_-]?key|access[_-]?token|refresh[_-]?token|password|passwd|secret)\s*[:=]\s*)[^\s,;]+"""),
+            Regex("""(?i)((?:api[_-]?key|token|password|passwd|secret)\s*[:=]\s*)[^\s,;]+"""),
             "$1[СКРЫТО]"
         )
         safe = safe.replace(Regex("""[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}""", RegexOption.IGNORE_CASE), "[EMAIL СКРЫТ]")
