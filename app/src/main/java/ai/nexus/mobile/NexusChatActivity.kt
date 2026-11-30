@@ -80,16 +80,33 @@ private fun NexusChatApp() {
                 isBusy = true
                 try {
                     modelStatus = "Сохраняю модель на телефоне…"
+                    val previousModelPath = modelPrefs.getString("model_file", null)
                     val imported = ModelStorage.importModel(context, uri)
-                    modelPrefs.edit()
-                        .putString("model_file", imported.absolutePath)
-                        .putString("model_name", imported.name)
-                        .apply()
-                    if (engine.isModelLoaded()) engine.cancelAndUnload()
-                    modelStatus = "Загружаю модель в память…"
-                    val info = engine.loadModel(imported)
-                    modelStatus = "Модель активна • ${info.take(48)}"
-                    NexusDiagnostics.record(context, "MODEL", "Модель импортирована и загружена из внутреннего хранилища: ${imported.name}")
+                    try {
+                        if (engine.isModelLoaded()) engine.cancelAndUnload()
+                        modelStatus = "Загружаю модель в память…"
+                        val info = engine.loadModel(imported)
+                        // Commit the new selection only after native loading succeeds.
+                        modelPrefs.edit()
+                            .putString("model_file", imported.absolutePath)
+                            .putString("model_name", imported.name)
+                            .apply()
+                        ModelStorage.removeOtherModels(context, imported)
+                        modelStatus = "Модель активна • ${info.take(48)}"
+                        NexusDiagnostics.record(context, "MODEL", "Модель импортирована и загружена из внутреннего хранилища: ${imported.name}")
+                    } catch (loadError: Exception) {
+                        imported.delete()
+                        val previous = previousModelPath?.let(::File)?.takeIf { it.isFile && it.canRead() }
+                        if (previous != null) {
+                            try {
+                                engine.loadModel(previous)
+                                modelStatus = "Новая модель не загрузилась; восстановлена предыдущая"
+                            } catch (restoreError: Exception) {
+                                NexusDiagnostics.record(context, "MODEL_ERROR", "Не удалось восстановить предыдущую модель: ${restoreError.javaClass.simpleName}")
+                            }
+                        }
+                        throw loadError
+                    }
                 } catch (error: Exception) {
                     modelStatus = "Не удалось подготовить модель: ${error.message ?: error.javaClass.simpleName}"
                     NexusDiagnostics.record(context, "MODEL_ERROR", "Импорт/загрузка модели не удались: ${error.javaClass.simpleName}")
@@ -104,10 +121,7 @@ private fun NexusChatApp() {
         if (!engine.isModelLoaded()) {
             val saved = modelPrefs.getString("model_file", null)?.let(::File)
                 ?.takeIf { it.isFile && it.canRead() }
-            val discovered = saved ?: File(context.filesDir, "models")
-                .listFiles()
-                ?.filter { it.isFile && it.canRead() && it.extension.equals("gguf", ignoreCase = true) }
-                ?.maxByOrNull { it.lastModified() }
+            val discovered = saved ?: ModelStorage.listModels(context).firstOrNull()
             if (discovered != null) {
                 if (saved == null) modelPrefs.edit().putString("model_file", discovered.absolutePath).apply()
                 isBusy = true
