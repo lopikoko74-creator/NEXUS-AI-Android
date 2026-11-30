@@ -62,7 +62,7 @@ object NexusDiagnosticReport {
         )
         safe = safe.replace(Regex("""[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}""", RegexOption.IGNORE_CASE), "[EMAIL СКРЫТ]")
         safe = safe.replace(
-            Regex("""(?i)(/data/(?:user|user_de|data)/[^\s]+|/storage/emulated/\\d+/[^\s]+|/sdcard/[^\s]+|[A-Z]:\\\\Users\\\\[^\\\\\s]+(?:\\\\[^\s]*)?)"""),
+            Regex("""(?i)(/data/(?:user|user_de|data)/[^\\s]+|/storage/emulated/\\d+/[^\\s]+|/sdcard/[^\\s]+|[A-Z]:\\Users\\[^\\s]+)"""),
             "[ЛИЧНЫЙ ПУТЬ СКРЫТ]"
         )
         safe = safe.replace(Regex("""https?://[^\s]+""", RegexOption.IGNORE_CASE), "[URL СКРЫТ]")
