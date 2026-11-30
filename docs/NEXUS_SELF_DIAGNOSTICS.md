@@ -54,7 +54,7 @@ This foundation does not automatically diagnose arbitrary native crashes, repair
 
 ## Shareable diagnostic report
 
-The chat header exposes **Send NEXUS logs** (bug-report icon). The report is assembled on demand and can be copied or shared through Android's chooser; it is never uploaded automatically.
+The chat header exposes the clearly labeled **Логи** button (bug-report icon). The dialog shows a scrollable preview before sharing. The report is assembled on demand and can be copied or shared through Android's chooser; it is never uploaded automatically.
 
 Included:
 - app version, Android version, device model;
@@ -64,6 +64,6 @@ Included:
 Excluded:
 - chat messages and saved knowledge;
 - GGUF model files and their contents;
-- private storage paths, email addresses, URLs, and values matching common credential patterns (redacted before export).
+- private storage paths, email addresses, URLs, and values matching common credential patterns (redacted before export); hardware identity numbers such as IMEI/serial are not collected.
 
 The report is capped at 32 KB. The journal remains app-private. Redaction is a best-effort safety filter, so users should still review the report before sharing it. This report does not collect Android logcat or crash dumps; native process crashes may therefore require a separate reproduction or platform-level capture.
